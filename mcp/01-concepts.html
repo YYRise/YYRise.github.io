@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 课：核心概念与第一个 server · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html" class="on">MCP 课程</a>
+    <a href="../mpc/index.html">MPC 资料</a>
+  </nav>
+</header>
+<div class="wrap">
+<aside>
+  <details open>
+    <summary>MCP 入门课程</summary>
+    <ol>
+      <li><a href="index.html">MCP 入门课程</a></li>
+      <li><a href="01-concepts.html" class="on" aria-current="page">第 1 课：核心概念与第一个 server</a></li>
+      <li><a href="02-tools.html">第 2 课：深入 Tools</a></li>
+      <li><a href="03-backend.html">第 3 课：对接业务后台</a></li>
+      <li><a href="04-http.html">第 4 课：Streamable HTTP 与部署</a></li>
+      <li><a href="05-auth-audit.html">第 5 课：鉴权、身份与审计</a></li>
+      <li><a href="06-writes.html">第 6 课：写操作要有人把关</a></li>
+      <li><a href="07-security.html">第 7 课：安全专题</a></li>
+      <li><a href="08-testing.html">第 8 课：测试</a></li>
+      <li><a href="09-review.html">第 9 课：复盘与下一步</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="-1--server">第 1 课：核心概念与第一个 server</h1>
+<h2 id="mcp-">MCP 解决什么问题</h2>
+<p>没有 MCP 时，每个 AI 应用要接入每个外部系统，都得单独写一套集成：M 个应用乘以 N 个系统。MCP 定义了一套统一的协议，系统只需要实现一次 server，所有支持 MCP 的应用都能用。</p>
+<blockquote>
+<p><strong>比喻</strong>：MCP 之于 AI 应用，类似 USB 之于电脑。设备厂商不用为每个品牌的电脑单独做接口。</p>
+</blockquote>
+<h2 id="heading">三个角色</h2>
+<table>
+<thead>
+<tr>
+<th>角色</th>
+<th>英文</th>
+<th>是什么</th>
+<th>例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>宿主</td>
+<td>Host</td>
+<td>用户直接使用的 AI 应用，里面有模型</td>
+<td>Claude Code、Claude Desktop</td>
+</tr>
+<tr>
+<td>客户端</td>
+<td>Client</td>
+<td>宿主内部负责连接某一个 server 的组件，一个 client 对一个 server</td>
+<td>宿主帮你管理，通常不用自己写</td>
+</tr>
+<tr>
+<td>服务端</td>
+<td>Server</td>
+<td>对外提供能力的程序</td>
+<td><strong>你要写的东西</strong></td>
+</tr>
+</tbody>
+</table>
+<p>一次工具调用的完整路径：</p>
+<pre class="mermaid">
+sequenceDiagram
+  participant U as 用户
+  participant H as Host（含模型）
+  participant S as 你的 MCP server
+  participant B as 业务后台
+  H-&gt;&gt;S: tools/list（有哪些工具？）
+  S--&gt;&gt;H: 工具名、描述、参数 schema
+  U-&gt;&gt;H: &#34;我有哪些笔记？&#34;
+  Note over H: 模型读工具描述，决定调用 list_notes
+  H-&gt;&gt;S: tools/call list_notes
+  S-&gt;&gt;B: 查询
+  B--&gt;&gt;S: 数据
+  S--&gt;&gt;H: 结果
+  H--&gt;&gt;U: 用自然语言回答
+</pre>
+<p>要点：<strong>决定调用哪个工具、传什么参数的是模型</strong>，它唯一的依据是你写的工具名、描述和参数 schema。这三样东西就是你给模型的&quot;接口文档&quot;。</p>
+<h2 id="heading-1">三类能力</h2>
+<table>
+<thead>
+<tr>
+<th>能力</th>
+<th>英文</th>
+<th>谁来触发</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>工具</td>
+<td>Tools</td>
+<td>模型</td>
+<td>执行动作或查询，有参数、有返回值</td>
+</tr>
+<tr>
+<td>资源</td>
+<td>Resources</td>
+<td>应用或用户</td>
+<td>按 URI 读取的只读数据，比如文件、文档</td>
+</tr>
+<tr>
+<td>提示词</td>
+<td>Prompts</td>
+<td>用户</td>
+<td>预置的提示词模板，通常以斜杠命令的形式出现</td>
+</tr>
+</tbody>
+</table>
+<p>绝大多数 server 只需要 Tools，本课程也只讲 Tools。</p>
+<h2 id="json-rpc-20">底层：JSON-RPC 2.0</h2>
+<p>MCP 的消息格式是 JSON-RPC 2.0。一次工具调用在线路上是这样的：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span><span class="nt">&#34;jsonrpc&#34;</span><span class="p">:</span><span class="s2">&#34;2.0&#34;</span><span class="p">,</span><span class="nt">&#34;id&#34;</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span><span class="nt">&#34;method&#34;</span><span class="p">:</span><span class="s2">&#34;tools/call&#34;</span><span class="p">,</span><span class="nt">&#34;params&#34;</span><span class="p">:{</span><span class="nt">&#34;name&#34;</span><span class="p">:</span><span class="s2">&#34;hello&#34;</span><span class="p">,</span><span class="nt">&#34;arguments&#34;</span><span class="p">:{</span><span class="nt">&#34;name&#34;</span><span class="p">:</span><span class="s2">&#34;Gopher&#34;</span><span class="p">}}}</span>
+</span></span></code></pre><pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span><span class="nt">&#34;jsonrpc&#34;</span><span class="p">:</span><span class="s2">&#34;2.0&#34;</span><span class="p">,</span><span class="nt">&#34;id&#34;</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span><span class="nt">&#34;result&#34;</span><span class="p">:{</span><span class="nt">&#34;content&#34;</span><span class="p">:[{</span><span class="nt">&#34;type&#34;</span><span class="p">:</span><span class="s2">&#34;text&#34;</span><span class="p">,</span><span class="nt">&#34;text&#34;</span><span class="p">:</span><span class="s2">&#34;{\&#34;greeting\&#34;:\&#34;Hello, Gopher!\&#34;}&#34;</span><span class="p">}],</span><span class="nt">&#34;structuredContent&#34;</span><span class="p">:{</span><span class="nt">&#34;greeting&#34;</span><span class="p">:</span><span class="s2">&#34;Hello, Gopher!&#34;</span><span class="p">}}}</span>
+</span></span></code></pre><p>平时由 SDK 处理这一层，你不用手写。但调试时能看懂它很有用。</p>
+<h2 id="heading-2">两种传输方式</h2>
+<table>
+<thead>
+<tr>
+<th>传输</th>
+<th>怎么工作</th>
+<th>适用场景</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>stdio</strong></td>
+<td>宿主把 server 当子进程启动，通过标准输入输出收发消息</td>
+<td>本地工具、开发调试</td>
+</tr>
+<tr>
+<td><strong>Streamable HTTP</strong></td>
+<td>server 是一个 HTTP 服务，客户端用 POST 发请求</td>
+<td>远程部署、多用户</td>
+</tr>
+</tbody>
+</table>
+<p>先用 stdio 学，第 4 课再换成 HTTP。</p>
+<h2 id="heading-3">协议版本</h2>
+<p>MCP 规范用日期做版本号。目前要知道两代：</p>
+<ul>
+<li><strong><code>2025-11-25</code> 及更早</strong>：客户端连上后先做一次 <code>initialize</code> 握手，协商版本和能力，之后才能发其他请求。连接是有状态的</li>
+<li><strong><code>2026-07-28</code></strong>：取消握手，改成<strong>无状态</strong>模型。每个请求自己带上协议版本和客户端能力（放在 <code>_meta</code> 里），客户端可以先调 <code>server/discover</code> 了解 server。HTTP 传输还新增了 <code>Mcp-Method</code>、<code>Mcp-Name</code> 等请求头，让网关不用解析请求体就能做路由和限流</li>
+</ul>
+<p>Go SDK v1.7.0 起同时支持这两代，会根据对端自动选择，写工具的代码完全一样。差别主要影响第 4 课的部署方式。</p>
+<h2 id="hello-">动手：hello 工具</h2>
+<p>新建项目并引入 SDK：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">mkdir mcp-notes <span class="o">&amp;&amp;</span> <span class="nb">cd</span> mcp-notes
+</span></span><span class="line"><span class="cl">go mod init mcp-notes
+</span></span><span class="line"><span class="cl">go get github.com/modelcontextprotocol/go-sdk@v1.8.0
+</span></span></code></pre><p><code>cmd/hello/main.go</code>：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">package</span> <span class="nx">main</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="p">(</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;context&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;log&#34;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;github.com/modelcontextprotocol/go-sdk/mcp&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">helloArgs</span> <span class="kd">struct</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Name</span> <span class="kt">string</span> <span class="s">`json:&#34;name&#34; jsonschema:&#34;the person to greet&#34;`</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">helloResult</span> <span class="kd">struct</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Greeting</span> <span class="kt">string</span> <span class="s">`json:&#34;greeting&#34; jsonschema:&#34;the greeting text&#34;`</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">hello</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">req</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolRequest</span><span class="p">,</span> <span class="nx">args</span> <span class="nx">helloArgs</span><span class="p">)</span> <span class="p">(</span><span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolResult</span><span class="p">,</span> <span class="nx">helloResult</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">helloResult</span><span class="p">{</span><span class="nx">Greeting</span><span class="p">:</span> <span class="s">&#34;Hello, &#34;</span> <span class="o">+</span> <span class="nx">args</span><span class="p">.</span><span class="nx">Name</span> <span class="o">+</span> <span class="s">&#34;!&#34;</span><span class="p">},</span> <span class="kc">nil</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">main</span><span class="p">()</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">server</span> <span class="o">:=</span> <span class="nx">mcp</span><span class="p">.</span><span class="nf">NewServer</span><span class="p">(</span><span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Implementation</span><span class="p">{</span><span class="nx">Name</span><span class="p">:</span> <span class="s">&#34;hello-server&#34;</span><span class="p">,</span> <span class="nx">Version</span><span class="p">:</span> <span class="s">&#34;0.1.0&#34;</span><span class="p">},</span> <span class="kc">nil</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">mcp</span><span class="p">.</span><span class="nf">AddTool</span><span class="p">(</span><span class="nx">server</span><span class="p">,</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Tool</span><span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">Name</span><span class="p">:</span>        <span class="s">&#34;hello&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">Description</span><span class="p">:</span> <span class="s">&#34;Greet a person by name.&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">	<span class="p">},</span> <span class="nx">hello</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="c1">// stdout carries protocol messages, so logs must go to stderr.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="k">if</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">server</span><span class="p">.</span><span class="nf">Run</span><span class="p">(</span><span class="nx">context</span><span class="p">.</span><span class="nf">Background</span><span class="p">(),</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">StdioTransport</span><span class="p">{});</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">log</span><span class="p">.</span><span class="nf">Fatal</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>逐段看：</p>
+<ul>
+<li><strong><code>helloArgs</code> / <code>helloResult</code></strong>：工具的输入和输出。SDK 根据这两个 struct 自动生成 JSON Schema：<code>json</code> tag 决定字段名，<code>jsonschema</code> tag 是给模型看的字段说明</li>
+<li><strong>处理函数的签名</strong>：<code>func(ctx, req, 输入) (*mcp.CallToolResult, 输出, error)</code>。第一个返回值填 <code>nil</code> 时，SDK 会用&quot;输出&quot;自动组装结果</li>
+<li><strong><code>mcp.AddTool</code></strong>：注册工具。它是泛型函数，从处理函数的类型推导出 schema</li>
+<li><strong><code>server.Run</code></strong>：在指定的传输上运行，直到对端断开</li>
+</ul>
+<blockquote>
+<p><strong>stdio 的头号坑</strong>：标准输出是协议通道。任何 <code>fmt.Println</code> 都会破坏协议，日志必须写到标准错误。<code>log</code> 包默认写标准错误，所以是安全的。</p>
+</blockquote>
+<h2 id="inspector">调试：Inspector</h2>
+<p>Inspector 是官方的调试界面，可以不经过模型，直接查看和调用工具：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">go build -o bin/hello ./cmd/hello
+</span></span><span class="line"><span class="cl">npx @modelcontextprotocol/inspector ./bin/hello
+</span></span></code></pre><p>浏览器打开后，在 Tools 页点 List Tools，能看到 <code>hello</code> 和 SDK 生成的 schema；填入 name 再点 Run Tool，能看到返回值。</p>
+<h2 id="-claude-code">接入 Claude Code</h2>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">claude mcp add hello -- /绝对路径/mcp-notes/bin/hello
+</span></span></code></pre><p>然后启动 Claude Code，输入 <code>/mcp</code> 确认 server 已连接，再说一句&quot;用 hello 工具跟 Gopher 打个招呼&quot;。</p>
+<p>改了代码之后要重新 <code>go build</code>，并让客户端重新连接 server。</p>
+<h2 id="heading-4">检查问题</h2>
+<ol>
+<li>Host、Client、Server 分别是什么？你要写的是哪一个？</li>
+<li>模型根据什么决定调用哪个工具？</li>
+<li>为什么 stdio 模式下不能用 <code>fmt.Println</code> 打日志？</li>
+</ol>
+
+</article>
+<nav class="pager">
+  <a class="prev" href="index.html"><span>上一篇</span>MCP 入门课程</a>
+  <a class="next" href="02-tools.html"><span>下一篇</span>第 2 课：深入 Tools</a>
+</nav>
+</main>
+</div>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral" });
+</script>
+</body>
+</html>

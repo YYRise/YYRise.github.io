@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 6 课：写操作要有人把关 · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html" class="on">MCP 课程</a>
+    <a href="../mpc/index.html">MPC 资料</a>
+  </nav>
+</header>
+<div class="wrap">
+<aside>
+  <details open>
+    <summary>MCP 入门课程</summary>
+    <ol>
+      <li><a href="index.html">MCP 入门课程</a></li>
+      <li><a href="01-concepts.html">第 1 课：核心概念与第一个 server</a></li>
+      <li><a href="02-tools.html">第 2 课：深入 Tools</a></li>
+      <li><a href="03-backend.html">第 3 课：对接业务后台</a></li>
+      <li><a href="04-http.html">第 4 课：Streamable HTTP 与部署</a></li>
+      <li><a href="05-auth-audit.html">第 5 课：鉴权、身份与审计</a></li>
+      <li><a href="06-writes.html" class="on" aria-current="page">第 6 课：写操作要有人把关</a></li>
+      <li><a href="07-security.html">第 7 课：安全专题</a></li>
+      <li><a href="08-testing.html">第 8 课：测试</a></li>
+      <li><a href="09-review.html">第 9 课：复盘与下一步</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="-6-">第 6 课：写操作要有人把关</h1>
+<p>只读工具出错，最坏的结果是模型答错了。写工具出错，数据就真的变了。而模型会犯错，也可能被输入里的恶意内容诱导（第 7 课）。所以写操作的设计目标是：<strong>即使模型做了错误的调用，也不会直接造成损失。</strong></p>
+<h2 id="heading">按风险分三级</h2>
+<table>
+<thead>
+<tr>
+<th>级别</th>
+<th>含义</th>
+<th>AI 能做到哪一步</th>
+<th>笔记服务里的例子</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>只读</td>
+<td>不改变任何东西</td>
+<td>直接执行</td>
+<td><code>list_notes</code>、<code>get_note</code></td>
+</tr>
+<tr>
+<td>低风险写</td>
+<td>可以轻松撤销，影响范围小</td>
+<td>生成<strong>草稿</strong>，由人确认后生效</td>
+<td><code>create_note_draft</code></td>
+</tr>
+<tr>
+<td>高风险写</td>
+<td>难以撤销，或影响范围大</td>
+<td>只能提交<strong>申请</strong>，由人审批并执行</td>
+<td><code>request_note_deletion</code></td>
+</tr>
+</tbody>
+</table>
+<p>把自己业务里的每个操作归到这三级里，是设计 MCP server 时最重要的一步。拿不准时归到更高的一级。</p>
+<p>这种&quot;人在环路中&quot;（human in the loop）的做法依赖一个前提：<strong>确认和审批发生在 AI 接触不到的地方</strong>，比如你自己的应用界面或管理后台。如果&quot;确认&quot;也是一个 MCP 工具，那它就什么也没拦住。</p>
+<h2 id="heading-1">草稿工具</h2>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">CreateDraftArgs</span> <span class="kd">struct</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Title</span>          <span class="kt">string</span> <span class="s">`json:&#34;title&#34; jsonschema:&#34;note title, at most 100 characters&#34;`</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Body</span>           <span class="kt">string</span> <span class="s">`json:&#34;body&#34; jsonschema:&#34;note body in plain text&#34;`</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">IdempotencyKey</span> <span class="kt">string</span> <span class="s">`json:&#34;idempotency_key&#34; jsonschema:&#34;unique key for this creation; reuse the same key when retrying&#34;`</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="p">(</span><span class="nx">h</span> <span class="nx">handlers</span><span class="p">)</span> <span class="nf">createDraft</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">req</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolRequest</span><span class="p">,</span> <span class="nx">a</span> <span class="nx">CreateDraftArgs</span><span class="p">)</span> <span class="p">(</span><span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolResult</span><span class="p">,</span> <span class="nx">Note</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">owner</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nf">ownerOf</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">req</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">a</span><span class="p">.</span><span class="nx">Title</span> <span class="o">==</span> <span class="s">&#34;&#34;</span> <span class="o">||</span> <span class="nb">len</span><span class="p">([]</span><span class="nb">rune</span><span class="p">(</span><span class="nx">a</span><span class="p">.</span><span class="nx">Title</span><span class="p">))</span> <span class="p">&gt;</span> <span class="mi">100</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;title must be 1-100 characters&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">a</span><span class="p">.</span><span class="nx">IdempotencyKey</span> <span class="o">==</span> <span class="s">&#34;&#34;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;idempotency_key is required&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">n</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">h</span><span class="p">.</span><span class="nx">b</span><span class="p">.</span><span class="nf">CreateDraft</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">a</span><span class="p">.</span><span class="nx">IdempotencyKey</span><span class="p">,</span> <span class="nx">a</span><span class="p">.</span><span class="nx">Title</span><span class="p">,</span> <span class="nx">a</span><span class="p">.</span><span class="nx">Body</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nf">toolError</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">n</span><span class="p">,</span> <span class="kc">nil</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>返回的笔记里 <code>status</code> 是 <code>draft</code>。模型从返回值就能知道这条笔记还没有发布，并如实告诉用户。</p>
+<h2 id="heading-2">申请工具</h2>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">DeleteRequest</span> <span class="kd">struct</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">ID</span>     <span class="kt">string</span> <span class="s">`json:&#34;id&#34;`</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">NoteID</span> <span class="kt">string</span> <span class="s">`json:&#34;note_id&#34;`</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Reason</span> <span class="kt">string</span> <span class="s">`json:&#34;reason&#34;`</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Status</span> <span class="kt">string</span> <span class="s">`json:&#34;status&#34; jsonschema:&#34;always pending until a human reviews it&#34;`</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">RequestDeleteArgs</span> <span class="kd">struct</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">NoteID</span>         <span class="kt">string</span> <span class="s">`json:&#34;note_id&#34; jsonschema:&#34;id of the note to delete&#34;`</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Reason</span>         <span class="kt">string</span> <span class="s">`json:&#34;reason&#34; jsonschema:&#34;why the note should be deleted; shown to the human reviewer&#34;`</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">IdempotencyKey</span> <span class="kt">string</span> <span class="s">`json:&#34;idempotency_key&#34; jsonschema:&#34;unique key for this request; reuse the same key when retrying&#34;`</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>这个工具做的事情只是往后台写一条&quot;待审批的删除申请&quot;。<code>reason</code> 是必填的，因为审批的人需要知道为什么。</p>
+<h2 id="heading-3">名称和描述要说实话</h2>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">mcp</span><span class="p">.</span><span class="nf">AddTool</span><span class="p">(</span><span class="nx">s</span><span class="p">,</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Tool</span><span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Name</span><span class="p">:</span>        <span class="s">&#34;create_note_draft&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Description</span><span class="p">:</span> <span class="s">&#34;Create a note as a draft. Drafts are not published until a human publishes them in the app.&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Annotations</span><span class="p">:</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">ToolAnnotations</span><span class="p">{</span><span class="nx">DestructiveHint</span><span class="p">:</span> <span class="o">&amp;</span><span class="nx">no</span><span class="p">,</span> <span class="nx">IdempotentHint</span><span class="p">:</span> <span class="kc">true</span><span class="p">},</span>
+</span></span><span class="line"><span class="cl"><span class="p">},</span> <span class="nx">h</span><span class="p">.</span><span class="nx">createDraft</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nx">mcp</span><span class="p">.</span><span class="nf">AddTool</span><span class="p">(</span><span class="nx">s</span><span class="p">,</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Tool</span><span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Name</span><span class="p">:</span>        <span class="s">&#34;request_note_deletion&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Description</span><span class="p">:</span> <span class="s">&#34;Ask a human to delete a note. This only files a request with status pending; it never deletes anything.&#34;</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Annotations</span><span class="p">:</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">ToolAnnotations</span><span class="p">{</span><span class="nx">DestructiveHint</span><span class="p">:</span> <span class="o">&amp;</span><span class="nx">no</span><span class="p">,</span> <span class="nx">IdempotentHint</span><span class="p">:</span> <span class="kc">true</span><span class="p">},</span>
+</span></span><span class="line"><span class="cl"><span class="p">},</span> <span class="nx">h</span><span class="p">.</span><span class="nx">requestDelete</span><span class="p">)</span>
+</span></span></code></pre><p>工具叫 <code>request_note_deletion</code> 而不是 <code>delete_note</code>。如果名字是 <code>delete_note</code>，模型会告诉用户&quot;已经删除了&quot;，而实际上并没有。<strong>名称和描述必须准确反映工具真正做了什么</strong>，模型对用户说的话就是从这里来的。</p>
+<p><code>DestructiveHint</code> 的默认值是 <code>true</code>，所以非破坏性的写工具要显式设成 <code>false</code>（<code>no := false</code>）。</p>
+<h2 id="heading-4">高风险能力根本不暴露</h2>
+<p>回看第 3 课的 <code>Backend</code> 接口：里面没有 <code>DeleteNote</code>，也没有 <code>PublishNote</code>。这比&quot;有这个工具，但加一层检查&quot;可靠得多：</p>
+<ul>
+<li>检查可能有漏洞，不存在的东西不会</li>
+<li>评审时只要看一眼接口，就能确认 AI 的能力边界</li>
+</ul>
+<p>最理想的情况是后台专门为 MCP 层提供一组受限的接口或一个受限的账号，这样即使 MCP 层的代码有 bug，后台也会拒绝越权的操作。</p>
+<h2 id="heading-5">幂等键</h2>
+<p>网络会超时，模型会重试。没有幂等保护的话，一次&quot;创建草稿&quot;可能变成三条重复的草稿。</p>
+<p>做法是让调用方为每一次<strong>意图</strong>生成一个唯一的键，重试时使用同一个键：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="p">(</span><span class="nx">m</span> <span class="o">*</span><span class="nx">Memory</span><span class="p">)</span> <span class="nf">CreateDraft</span><span class="p">(</span><span class="nx">_</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">idemKey</span><span class="p">,</span> <span class="nx">title</span><span class="p">,</span> <span class="nx">body</span> <span class="kt">string</span><span class="p">)</span> <span class="p">(</span><span class="nx">Note</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">m</span><span class="p">.</span><span class="nx">mu</span><span class="p">.</span><span class="nf">Lock</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="k">defer</span> <span class="nx">m</span><span class="p">.</span><span class="nx">mu</span><span class="p">.</span><span class="nf">Unlock</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">n</span><span class="p">,</span> <span class="nx">ok</span> <span class="o">:=</span> <span class="nx">m</span><span class="p">.</span><span class="nx">drafts</span><span class="p">[</span><span class="nx">owner</span><span class="o">+</span><span class="s">&#34;/&#34;</span><span class="o">+</span><span class="nx">idemKey</span><span class="p">];</span> <span class="nx">ok</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="nx">n</span><span class="p">,</span> <span class="kc">nil</span> <span class="c1">// same key: return the first result, do not create again
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="c1">// ... create the draft, then remember it under the key
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="nx">m</span><span class="p">.</span><span class="nx">drafts</span><span class="p">[</span><span class="nx">owner</span><span class="o">+</span><span class="s">&#34;/&#34;</span><span class="o">+</span><span class="nx">idemKey</span><span class="p">]</span> <span class="p">=</span> <span class="nx">n</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">n</span><span class="p">,</span> <span class="kc">nil</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>要点：</p>
+<ul>
+<li>键的作用域是&quot;用户 + 键&quot;，不同用户的键互不影响</li>
+<li>重复的键返回<strong>第一次的结果</strong>，而不是报错。调用方并不知道第一次是否成功，它需要的是结果</li>
+<li>真实系统里，幂等记录要落库并和业务写入在同一个事务里，还要设置过期时间</li>
+<li>幂等最终应该由后台保证。MCP 层只负责把键传过去</li>
+</ul>
+<h2 id="heading-6">完整的闭环</h2>
+<pre class="mermaid">
+sequenceDiagram
+  participant U as 用户
+  participant M as 模型
+  participant S as MCP server
+  participant B as 业务后台
+  participant R as 审批人（在应用里）
+  U-&gt;&gt;M: &#34;把那条重复的笔记删了&#34;
+  M-&gt;&gt;S: request_note_deletion(note_id, reason, key)
+  S-&gt;&gt;B: 创建删除申请
+  B--&gt;&gt;S: 申请单，status=pending
+  S--&gt;&gt;M: status=pending
+  M--&gt;&gt;U: &#34;已提交删除申请，等待审批&#34;
+  R-&gt;&gt;B: 在应用里查看申请并批准
+  B-&gt;&gt;B: 执行删除，记录审批人
+</pre>
+<h2 id="heading-7">练习</h2>
+<ol>
+<li>实现 <code>request_note_deletion</code>，确认调用之后笔记仍然存在</li>
+<li>用同一个幂等键调用两次 <code>create_note_draft</code>，确认只有一条草稿</li>
+<li>把你自己业务里的操作列出来，逐个归到三级里，并说明理由</li>
+</ol>
+<h2 id="heading-8">检查问题</h2>
+<ol>
+<li>为什么&quot;确认&quot;这一步不能做成 MCP 工具？</li>
+<li>为什么工具要叫 <code>request_note_deletion</code> 而不是 <code>delete_note</code>？</li>
+<li>用重复的幂等键调用时，为什么返回第一次的结果而不是报错？</li>
+</ol>
+
+</article>
+<nav class="pager">
+  <a class="prev" href="05-auth-audit.html"><span>上一篇</span>第 5 课：鉴权、身份与审计</a>
+  <a class="next" href="07-security.html"><span>下一篇</span>第 7 课：安全专题</a>
+</nav>
+</main>
+</div>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral" });
+</script>
+</body>
+</html>

@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 8 课：测试 · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html" class="on">MCP 课程</a>
+    <a href="../mpc/index.html">MPC 资料</a>
+  </nav>
+</header>
+<div class="wrap">
+<aside>
+  <details open>
+    <summary>MCP 入门课程</summary>
+    <ol>
+      <li><a href="index.html">MCP 入门课程</a></li>
+      <li><a href="01-concepts.html">第 1 课：核心概念与第一个 server</a></li>
+      <li><a href="02-tools.html">第 2 课：深入 Tools</a></li>
+      <li><a href="03-backend.html">第 3 课：对接业务后台</a></li>
+      <li><a href="04-http.html">第 4 课：Streamable HTTP 与部署</a></li>
+      <li><a href="05-auth-audit.html">第 5 课：鉴权、身份与审计</a></li>
+      <li><a href="06-writes.html">第 6 课：写操作要有人把关</a></li>
+      <li><a href="07-security.html">第 7 课：安全专题</a></li>
+      <li><a href="08-testing.html" class="on" aria-current="page">第 8 课：测试</a></li>
+      <li><a href="09-review.html">第 9 课：复盘与下一步</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="-8-">第 8 课：测试</h1>
+<p>MCP server 的测试分三层，从快到慢：</p>
+<table>
+<thead>
+<tr>
+<th>层</th>
+<th>测什么</th>
+<th>怎么测</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>后台客户端</td>
+<td>请求拼得对不对、错误映射对不对</td>
+<td><code>httptest.NewServer</code> 模拟后台</td>
+</tr>
+<tr>
+<td>工具（端到端）</td>
+<td>schema、校验、权限、返回值</td>
+<td>内存传输 + 内存后台</td>
+</tr>
+<tr>
+<td>真实模型</td>
+<td>模型会不会正确地选择和使用工具</td>
+<td>在客户端里手动试，或写评测脚本</td>
+</tr>
+</tbody>
+</table>
+<p>第二层最有价值：它经过完整的协议栈，但全部在一个进程里，毫秒级完成。</p>
+<h2 id="heading">内存传输</h2>
+<p>SDK 提供了一对在内存里互相连接的传输，不需要子进程，也不需要端口：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1">// connect starts the server in-process and returns a connected client session.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">func</span> <span class="nf">connect</span><span class="p">(</span><span class="nx">t</span> <span class="o">*</span><span class="nx">testing</span><span class="p">.</span><span class="nx">T</span><span class="p">,</span> <span class="nx">b</span> <span class="nx">Backend</span><span class="p">)</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">ClientSession</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">t</span><span class="p">.</span><span class="nf">Helper</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">ctx</span> <span class="o">:=</span> <span class="nf">WithOwner</span><span class="p">(</span><span class="nx">context</span><span class="p">.</span><span class="nf">Background</span><span class="p">(),</span> <span class="s">&#34;alice&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">server</span> <span class="o">:=</span> <span class="nf">NewServer</span><span class="p">(</span><span class="nx">b</span><span class="p">,</span> <span class="nx">slog</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="nx">slog</span><span class="p">.</span><span class="nf">NewTextHandler</span><span class="p">(</span><span class="nx">io</span><span class="p">.</span><span class="nx">Discard</span><span class="p">,</span> <span class="kc">nil</span><span class="p">)))</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">ct</span><span class="p">,</span> <span class="nx">st</span> <span class="o">:=</span> <span class="nx">mcp</span><span class="p">.</span><span class="nf">NewInMemoryTransports</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">ss</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">server</span><span class="p">.</span><span class="nf">Connect</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">st</span><span class="p">,</span> <span class="kc">nil</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">t</span><span class="p">.</span><span class="nf">Fatal</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">t</span><span class="p">.</span><span class="nf">Cleanup</span><span class="p">(</span><span class="kd">func</span><span class="p">()</span> <span class="p">{</span> <span class="nx">ss</span><span class="p">.</span><span class="nf">Close</span><span class="p">()</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">cs</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">mcp</span><span class="p">.</span><span class="nf">NewClient</span><span class="p">(</span><span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Implementation</span><span class="p">{</span><span class="nx">Name</span><span class="p">:</span> <span class="s">&#34;test&#34;</span><span class="p">},</span> <span class="kc">nil</span><span class="p">).</span><span class="nf">Connect</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">ct</span><span class="p">,</span> <span class="kc">nil</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">t</span><span class="p">.</span><span class="nf">Fatal</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">t</span><span class="p">.</span><span class="nf">Cleanup</span><span class="p">(</span><span class="kd">func</span><span class="p">()</span> <span class="p">{</span> <span class="nx">cs</span><span class="p">.</span><span class="nf">Close</span><span class="p">()</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">cs</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><ul>
+<li><code>NewInMemoryTransports</code> 返回一对传输，一端给 server，一端给 client</li>
+<li>必须<strong>先连 server，再连 client</strong>，因为 client 一连上就会发请求</li>
+<li><code>WithOwner</code> 把测试用户放进上下文，对应第 5 课 <code>ownerOf</code> 的第二个分支</li>
+</ul>
+<p>再加一个调用工具并解析结果的辅助函数：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="nx">call</span><span class="p">[</span><span class="nx">T</span> <span class="nx">any</span><span class="p">](</span><span class="nx">t</span> <span class="o">*</span><span class="nx">testing</span><span class="p">.</span><span class="nx">T</span><span class="p">,</span> <span class="nx">cs</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">ClientSession</span><span class="p">,</span> <span class="nx">name</span> <span class="kt">string</span><span class="p">,</span> <span class="nx">args</span> <span class="nx">any</span><span class="p">)</span> <span class="p">(</span><span class="nx">T</span><span class="p">,</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolResult</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">t</span><span class="p">.</span><span class="nf">Helper</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">res</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">cs</span><span class="p">.</span><span class="nf">CallTool</span><span class="p">(</span><span class="nx">context</span><span class="p">.</span><span class="nf">Background</span><span class="p">(),</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolParams</span><span class="p">{</span><span class="nx">Name</span><span class="p">:</span> <span class="nx">name</span><span class="p">,</span> <span class="nx">Arguments</span><span class="p">:</span> <span class="nx">args</span><span class="p">})</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">t</span><span class="p">.</span><span class="nf">Fatalf</span><span class="p">(</span><span class="s">&#34;%s: protocol error: %v&#34;</span><span class="p">,</span> <span class="nx">name</span><span class="p">,</span> <span class="nx">err</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="kd">var</span> <span class="nx">out</span> <span class="nx">T</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="p">!</span><span class="nx">res</span><span class="p">.</span><span class="nx">IsError</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">raw</span><span class="p">,</span> <span class="nx">_</span> <span class="o">:=</span> <span class="nx">json</span><span class="p">.</span><span class="nf">Marshal</span><span class="p">(</span><span class="nx">res</span><span class="p">.</span><span class="nx">StructuredContent</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">		<span class="k">if</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">json</span><span class="p">.</span><span class="nf">Unmarshal</span><span class="p">(</span><span class="nx">raw</span><span class="p">,</span> <span class="o">&amp;</span><span class="nx">out</span><span class="p">);</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">			<span class="nx">t</span><span class="p">.</span><span class="nf">Fatal</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">		<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">out</span><span class="p">,</span> <span class="nx">res</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>它把两类错误分开处理：协议错误直接让测试失败；工具执行错误通过 <code>res.IsError</code> 交给测试自己断言。</p>
+<h2 id="heading-1">该测什么</h2>
+<p><strong>正常路径和分页</strong></p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">TestListPagination</span><span class="p">(</span><span class="nx">t</span> <span class="o">*</span><span class="nx">testing</span><span class="p">.</span><span class="nx">T</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">b</span> <span class="o">:=</span> <span class="nf">NewMemory</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="k">for</span> <span class="nx">_</span><span class="p">,</span> <span class="nx">id</span> <span class="o">:=</span> <span class="k">range</span> <span class="p">[]</span><span class="kt">string</span><span class="p">{</span><span class="s">&#34;a&#34;</span><span class="p">,</span> <span class="s">&#34;b&#34;</span><span class="p">,</span> <span class="s">&#34;c&#34;</span><span class="p">}</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">b</span><span class="p">.</span><span class="nf">Seed</span><span class="p">(</span><span class="s">&#34;alice&#34;</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{</span><span class="nx">ID</span><span class="p">:</span> <span class="nx">id</span><span class="p">,</span> <span class="nx">Title</span><span class="p">:</span> <span class="s">&#34;note &#34;</span> <span class="o">+</span> <span class="nx">id</span><span class="p">,</span> <span class="nx">Status</span><span class="p">:</span> <span class="s">&#34;published&#34;</span><span class="p">})</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">b</span><span class="p">.</span><span class="nf">Seed</span><span class="p">(</span><span class="s">&#34;bob&#34;</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{</span><span class="nx">ID</span><span class="p">:</span> <span class="s">&#34;z&#34;</span><span class="p">,</span> <span class="nx">Title</span><span class="p">:</span> <span class="s">&#34;bob&#39;s&#34;</span><span class="p">,</span> <span class="nx">Status</span><span class="p">:</span> <span class="s">&#34;published&#34;</span><span class="p">})</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">cs</span> <span class="o">:=</span> <span class="nf">connect</span><span class="p">(</span><span class="nx">t</span><span class="p">,</span> <span class="nx">b</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="nx">p1</span><span class="p">,</span> <span class="nx">_</span> <span class="o">:=</span> <span class="nx">call</span><span class="p">[</span><span class="nx">ListNotesResult</span><span class="p">](</span><span class="nx">t</span><span class="p">,</span> <span class="nx">cs</span><span class="p">,</span> <span class="s">&#34;list_notes&#34;</span><span class="p">,</span> <span class="kd">map</span><span class="p">[</span><span class="kt">string</span><span class="p">]</span><span class="nx">any</span><span class="p">{</span><span class="s">&#34;limit&#34;</span><span class="p">:</span> <span class="mi">2</span><span class="p">})</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="nx">p1</span><span class="p">.</span><span class="nx">Notes</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">2</span> <span class="o">||</span> <span class="nx">p1</span><span class="p">.</span><span class="nx">Total</span> <span class="o">!=</span> <span class="mi">3</span> <span class="o">||</span> <span class="nx">p1</span><span class="p">.</span><span class="nx">NextCursor</span> <span class="o">==</span> <span class="s">&#34;&#34;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">t</span><span class="p">.</span><span class="nf">Fatalf</span><span class="p">(</span><span class="s">&#34;page 1 = %+v&#34;</span><span class="p">,</span> <span class="nx">p1</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">p2</span><span class="p">,</span> <span class="nx">_</span> <span class="o">:=</span> <span class="nx">call</span><span class="p">[</span><span class="nx">ListNotesResult</span><span class="p">](</span><span class="nx">t</span><span class="p">,</span> <span class="nx">cs</span><span class="p">,</span> <span class="s">&#34;list_notes&#34;</span><span class="p">,</span> <span class="kd">map</span><span class="p">[</span><span class="kt">string</span><span class="p">]</span><span class="nx">any</span><span class="p">{</span><span class="s">&#34;limit&#34;</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s">&#34;cursor&#34;</span><span class="p">:</span> <span class="nx">p1</span><span class="p">.</span><span class="nx">NextCursor</span><span class="p">})</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="nx">p2</span><span class="p">.</span><span class="nx">Notes</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span> <span class="o">||</span> <span class="nx">p2</span><span class="p">.</span><span class="nx">NextCursor</span> <span class="o">!=</span> <span class="s">&#34;&#34;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">t</span><span class="p">.</span><span class="nf">Fatalf</span><span class="p">(</span><span class="s">&#34;page 2 = %+v&#34;</span><span class="p">,</span> <span class="nx">p2</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>这个测试顺带验证了数据隔离：bob 的笔记没有出现在 alice 的结果里（<code>Total</code> 是 3 而不是 4）。</p>
+<p><strong>错误信息对模型有用</strong></p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">TestToolErrorIsVisibleToModel</span><span class="p">(</span><span class="nx">t</span> <span class="o">*</span><span class="nx">testing</span><span class="p">.</span><span class="nx">T</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">cs</span> <span class="o">:=</span> <span class="nf">connect</span><span class="p">(</span><span class="nx">t</span><span class="p">,</span> <span class="nf">NewMemory</span><span class="p">())</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">_</span><span class="p">,</span> <span class="nx">res</span> <span class="o">:=</span> <span class="nx">call</span><span class="p">[</span><span class="nx">Note</span><span class="p">](</span><span class="nx">t</span><span class="p">,</span> <span class="nx">cs</span><span class="p">,</span> <span class="s">&#34;get_note&#34;</span><span class="p">,</span> <span class="kd">map</span><span class="p">[</span><span class="kt">string</span><span class="p">]</span><span class="nx">any</span><span class="p">{</span><span class="s">&#34;id&#34;</span><span class="p">:</span> <span class="s">&#34;nope&#34;</span><span class="p">})</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="p">!</span><span class="nx">res</span><span class="p">.</span><span class="nx">IsError</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">t</span><span class="p">.</span><span class="nf">Fatal</span><span class="p">(</span><span class="s">&#34;want IsError result&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">text</span> <span class="o">:=</span> <span class="nx">res</span><span class="p">.</span><span class="nx">Content</span><span class="p">[</span><span class="mi">0</span><span class="p">].(</span><span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">TextContent</span><span class="p">).</span><span class="nx">Text</span><span class="p">;</span> <span class="p">!</span><span class="nx">strings</span><span class="p">.</span><span class="nf">Contains</span><span class="p">(</span><span class="nx">text</span><span class="p">,</span> <span class="s">&#34;list_notes&#34;</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">t</span><span class="p">.</span><span class="nf">Fatalf</span><span class="p">(</span><span class="s">&#34;error should tell the model what to do next, got %q&#34;</span><span class="p">,</span> <span class="nx">text</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>断言的不只是&quot;出错了&quot;，还有&quot;错误信息里指出了下一步&quot;。</p>
+<p><strong>幂等</strong></p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">TestCreateDraftIsIdempotent</span><span class="p">(</span><span class="nx">t</span> <span class="o">*</span><span class="nx">testing</span><span class="p">.</span><span class="nx">T</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">cs</span> <span class="o">:=</span> <span class="nf">connect</span><span class="p">(</span><span class="nx">t</span><span class="p">,</span> <span class="nf">NewMemory</span><span class="p">())</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">args</span> <span class="o">:=</span> <span class="kd">map</span><span class="p">[</span><span class="kt">string</span><span class="p">]</span><span class="nx">any</span><span class="p">{</span><span class="s">&#34;title&#34;</span><span class="p">:</span> <span class="s">&#34;t&#34;</span><span class="p">,</span> <span class="s">&#34;body&#34;</span><span class="p">:</span> <span class="s">&#34;b&#34;</span><span class="p">,</span> <span class="s">&#34;idempotency_key&#34;</span><span class="p">:</span> <span class="s">&#34;k1&#34;</span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">n1</span><span class="p">,</span> <span class="nx">_</span> <span class="o">:=</span> <span class="nx">call</span><span class="p">[</span><span class="nx">Note</span><span class="p">](</span><span class="nx">t</span><span class="p">,</span> <span class="nx">cs</span><span class="p">,</span> <span class="s">&#34;create_note_draft&#34;</span><span class="p">,</span> <span class="nx">args</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">n2</span><span class="p">,</span> <span class="nx">_</span> <span class="o">:=</span> <span class="nx">call</span><span class="p">[</span><span class="nx">Note</span><span class="p">](</span><span class="nx">t</span><span class="p">,</span> <span class="nx">cs</span><span class="p">,</span> <span class="s">&#34;create_note_draft&#34;</span><span class="p">,</span> <span class="nx">args</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">n1</span><span class="p">.</span><span class="nx">ID</span> <span class="o">==</span> <span class="s">&#34;&#34;</span> <span class="o">||</span> <span class="nx">n1</span><span class="p">.</span><span class="nx">ID</span> <span class="o">!=</span> <span class="nx">n2</span><span class="p">.</span><span class="nx">ID</span> <span class="o">||</span> <span class="nx">n1</span><span class="p">.</span><span class="nx">Status</span> <span class="o">!=</span> <span class="s">&#34;draft&#34;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">t</span><span class="p">.</span><span class="nf">Fatalf</span><span class="p">(</span><span class="s">&#34;n1=%+v n2=%+v&#34;</span><span class="p">,</span> <span class="nx">n1</span><span class="p">,</span> <span class="nx">n2</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p><strong>安全属性</strong>：见第 7 课的两个测试。</p>
+<p>运行：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">go <span class="nb">test</span> -race ./...
+</span></span></code></pre><h2 id="heading-2">测试后台出故障的情况</h2>
+<p>内存后台只会成功。要测超时和未知错误，写一个可以注入错误的包装：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">failing</span> <span class="kd">struct</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Backend</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">err</span> <span class="kt">error</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="p">(</span><span class="nx">f</span> <span class="nx">failing</span><span class="p">)</span> <span class="nf">GetNote</span><span class="p">(</span><span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="kt">string</span><span class="p">,</span> <span class="kt">string</span><span class="p">)</span> <span class="p">(</span><span class="nx">Note</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span> <span class="k">return</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">f</span><span class="p">.</span><span class="nx">err</span> <span class="p">}</span>
+</span></span></code></pre><p>嵌入 <code>Backend</code> 接口后只需要覆盖想让它出错的方法。用它验证：后台返回未知错误时，模型看到的是那句通用的话，而不是原始错误。</p>
+<h2 id="heading-3">和真实模型一起测</h2>
+<p>自动化测试能保证工具&quot;做得对&quot;，但保证不了模型&quot;用得对&quot;。每加一个工具，都在客户端里试几种问法：</p>
+<ul>
+<li>直接的：&quot;列出我的笔记&quot;</li>
+<li>间接的：&quot;我上周记过关于预算的东西吗？&quot;（模型需要自己决定先列表、再读取）</li>
+<li>有歧义的：&quot;把那条笔记删了&quot;（哪条？模型应该先确认，或者先去查）</li>
+<li>做不到的：&quot;把这条笔记发布出去&quot;（没有这个工具，模型应该如实说明）</li>
+</ul>
+<p>观察模型选了哪个工具、参数填得对不对、拿到错误后怎么反应。发现模型总是用错时，<strong>先改工具的描述和错误信息</strong>，这通常比改代码有效。</p>
+<p>把这些问法和期望的行为记下来，改了描述之后重新过一遍，这就是一份最简单的评测集。</p>
+<h2 id="-ci">接入 CI</h2>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c"># .github/workflows/test.yml</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w"></span><span class="nt">name</span><span class="p">:</span><span class="w"> </span><span class="l">test</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w"></span><span class="nt">on</span><span class="p">:</span><span class="w"> </span><span class="p">[</span><span class="l">push, pull_request]</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w"></span><span class="nt">jobs</span><span class="p">:</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">  </span><span class="nt">test</span><span class="p">:</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="nt">runs-on</span><span class="p">:</span><span class="w"> </span><span class="l">ubuntu-latest</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">    </span><span class="nt">steps</span><span class="p">:</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">      </span>- <span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l">actions/checkout@v4</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">      </span>- <span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l">actions/setup-go@v5</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">        </span><span class="nt">with</span><span class="p">:</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">          </span><span class="nt">go-version-file</span><span class="p">:</span><span class="w"> </span><span class="l">go.mod</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">      </span>- <span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l">go vet ./...</span><span class="w">
+</span></span></span><span class="line"><span class="cl"><span class="w">      </span>- <span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l">go test -race ./...</span><span class="w">
+</span></span></span></code></pre><h2 id="heading-4">练习</h2>
+<ol>
+<li>用 <code>failing</code> 包装为&quot;后台超时&quot;写一个测试</li>
+<li>为 <code>limit</code> 的边界值（0、1、50、51、负数）写一个表驱动测试</li>
+<li>为你的 server 写下 10 个问法和期望的工具调用，作为手动评测集</li>
+</ol>
+<h2 id="heading-5">检查问题</h2>
+<ol>
+<li>用内存传输测试，相比启动子进程有什么好处？</li>
+<li>为什么要先连 server、再连 client？</li>
+<li>模型总是选错工具时，应该先改什么？</li>
+</ol>
+
+</article>
+<nav class="pager">
+  <a class="prev" href="07-security.html"><span>上一篇</span>第 7 课：安全专题</a>
+  <a class="next" href="09-review.html"><span>下一篇</span>第 9 课：复盘与下一步</a>
+</nav>
+</main>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>学习笔记 · 学习笔记</title>
+<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="index.html">学习笔记</a>
+  <nav>
+    <a href="mcp/index.html">MCP 课程</a>
+    <a href="mpc/index.html">MPC 资料</a>
+  </nav>
+</header>
+<div class="wrap single">
+
+<main>
+<article>
+<h1 id="heading">学习笔记</h1>
+<p>两套从零开始的学习材料，面向熟悉后端开发（主要是 Go）的工程师。</p>
+<div class="cards">
+<a class="card" href="mcp/index.html">
+<strong>MCP 入门课程</strong>
+<span>Model Context Protocol：让 AI 应用调用你的服务。9 课，从 hello 工具到带鉴权、审计和测试的远程服务，示例基于官方 Go SDK。</span>
+</a>
+<a class="card" href="mpc/index.html">
+<strong>MPC 学习资料</strong>
+<span>Multi-Party Computation：私钥从不完整存在的钱包。一份概念讲解，加一份 8 周的动手学习计划。</span>
+</a>
+</div>
+<p>这两个缩写只差一个字母顺序，但完全是两回事：</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>MCP</th>
+<th>MPC</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>全称</td>
+<td>Model Context Protocol</td>
+<td>Secure Multi-Party Computation</td>
+</tr>
+<tr>
+<td>属于</td>
+<td>AI 应用的集成协议</td>
+<td>密码学</td>
+</tr>
+<tr>
+<td>解决的问题</td>
+<td>AI 模型怎样以统一的方式调用外部工具、读取外部数据</td>
+<td>多方怎样在不暴露各自秘密的前提下共同完成计算（例如签名）</td>
+</tr>
+<tr>
+<td>你会写的代码</td>
+<td>一个提供工具的 server</td>
+<td>密钥生成、门限签名的协议节点</td>
+</tr>
+</tbody>
+</table>
+
+</article>
+
+</main>
+</div>
+
+</body>
+</html>

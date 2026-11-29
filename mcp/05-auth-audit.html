@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 5 课：鉴权、身份与审计 · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html" class="on">MCP 课程</a>
+    <a href="../mpc/index.html">MPC 资料</a>
+  </nav>
+</header>
+<div class="wrap">
+<aside>
+  <details open>
+    <summary>MCP 入门课程</summary>
+    <ol>
+      <li><a href="index.html">MCP 入门课程</a></li>
+      <li><a href="01-concepts.html">第 1 课：核心概念与第一个 server</a></li>
+      <li><a href="02-tools.html">第 2 课：深入 Tools</a></li>
+      <li><a href="03-backend.html">第 3 课：对接业务后台</a></li>
+      <li><a href="04-http.html">第 4 课：Streamable HTTP 与部署</a></li>
+      <li><a href="05-auth-audit.html" class="on" aria-current="page">第 5 课：鉴权、身份与审计</a></li>
+      <li><a href="06-writes.html">第 6 课：写操作要有人把关</a></li>
+      <li><a href="07-security.html">第 7 课：安全专题</a></li>
+      <li><a href="08-testing.html">第 8 课：测试</a></li>
+      <li><a href="09-review.html">第 9 课：复盘与下一步</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="-5-">第 5 课：鉴权、身份与审计</h1>
+<p>远程 server 要回答三个问题：<strong>你是谁</strong>（鉴权）、<strong>你能看到什么</strong>（权限）、<strong>你做过什么</strong>（审计）。</p>
+<h2 id="heading">身份从哪里来</h2>
+<p>一条原则贯穿这一课：<strong>调用者的身份只能来自传输层的凭证，绝不能来自工具参数。</strong></p>
+<p>如果 <code>list_notes</code> 有一个 <code>user_id</code> 参数，模型就能填任何人的 id。而模型的输入里可能混有不可信的内容（第 7 课），所以凡是模型能填的东西，都不能用来决定权限。</p>
+<h2 id="httpbearer-token-">HTTP：Bearer token 中间件</h2>
+<p>SDK 的 <code>auth</code> 包提供了现成的中间件。你只需要提供一个验证函数：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">import</span> <span class="s">&#34;github.com/modelcontextprotocol/go-sdk/auth&#34;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="nx">verify</span> <span class="o">:=</span> <span class="kd">func</span><span class="p">(</span><span class="nx">_</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">token</span> <span class="kt">string</span><span class="p">,</span> <span class="nx">_</span> <span class="o">*</span><span class="nx">http</span><span class="p">.</span><span class="nx">Request</span><span class="p">)</span> <span class="p">(</span><span class="o">*</span><span class="nx">auth</span><span class="p">.</span><span class="nx">TokenInfo</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">user</span><span class="p">,</span> <span class="nx">ok</span> <span class="o">:=</span> <span class="nx">apiKeys</span><span class="p">[</span><span class="nx">token</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="p">!</span><span class="nx">ok</span> <span class="o">||</span> <span class="nx">token</span> <span class="o">==</span> <span class="s">&#34;&#34;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">auth</span><span class="p">.</span><span class="nx">ErrInvalidToken</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="o">&amp;</span><span class="nx">auth</span><span class="p">.</span><span class="nx">TokenInfo</span><span class="p">{</span><span class="nx">UserID</span><span class="p">:</span> <span class="nx">user</span><span class="p">,</span> <span class="nx">Expiration</span><span class="p">:</span> <span class="nx">time</span><span class="p">.</span><span class="nf">Now</span><span class="p">().</span><span class="nf">Add</span><span class="p">(</span><span class="nx">time</span><span class="p">.</span><span class="nx">Hour</span><span class="p">)},</span> <span class="kc">nil</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="nx">mux</span><span class="p">.</span><span class="nf">Handle</span><span class="p">(</span><span class="s">&#34;/mcp&#34;</span><span class="p">,</span> <span class="nx">auth</span><span class="p">.</span><span class="nf">RequireBearerToken</span><span class="p">(</span><span class="nx">verify</span><span class="p">,</span> <span class="kc">nil</span><span class="p">)(</span><span class="nx">mcpHandler</span><span class="p">))</span>
+</span></span></code></pre><ul>
+<li>客户端在请求头里带 <code>Authorization: Bearer &lt;token&gt;</code></li>
+<li>验证失败时返回 <code>auth.ErrInvalidToken</code>，中间件会回复 401</li>
+<li>验证成功时返回 <code>TokenInfo</code>，其中 <code>UserID</code> 是这个 token 对应的用户</li>
+<li><code>Expiration</code> 必须填，中间件默认拒绝没有过期时间的 token</li>
+</ul>
+<p>例子里用一个 map 存 API key，只是为了演示。实际项目里，验证函数应该去校验 JWT 的签名，或者向你的账号系统查询。</p>
+<p><strong>从 API key 开始，需要时再上 OAuth。</strong> MCP 规范为面向公众的 server 定义了基于 OAuth 2.1 的授权流程，SDK 也支持。但对于内部服务，API key 或公司已有的 JWT 更简单，也足够安全。</p>
+<h2 id="heading-1">在工具里拿到身份</h2>
+<p>中间件验证通过后，SDK 会把 <code>TokenInfo</code> 放进每个请求的 <code>req.Extra</code>：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">ownerOf</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">req</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolRequest</span><span class="p">)</span> <span class="p">(</span><span class="kt">string</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">req</span><span class="p">.</span><span class="nx">Extra</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="o">&amp;&amp;</span> <span class="nx">req</span><span class="p">.</span><span class="nx">Extra</span><span class="p">.</span><span class="nx">TokenInfo</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="o">&amp;&amp;</span> <span class="nx">req</span><span class="p">.</span><span class="nx">Extra</span><span class="p">.</span><span class="nx">TokenInfo</span><span class="p">.</span><span class="nx">UserID</span> <span class="o">!=</span> <span class="s">&#34;&#34;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="nx">req</span><span class="p">.</span><span class="nx">Extra</span><span class="p">.</span><span class="nx">TokenInfo</span><span class="p">.</span><span class="nx">UserID</span><span class="p">,</span> <span class="kc">nil</span> <span class="c1">// HTTP: set by the bearer-token middleware
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">o</span><span class="p">,</span> <span class="nx">ok</span> <span class="o">:=</span> <span class="nx">ctx</span><span class="p">.</span><span class="nf">Value</span><span class="p">(</span><span class="nx">ownerKey</span><span class="p">{}).(</span><span class="kt">string</span><span class="p">);</span> <span class="nx">ok</span> <span class="o">&amp;&amp;</span> <span class="nx">o</span> <span class="o">!=</span> <span class="s">&#34;&#34;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="nx">o</span><span class="p">,</span> <span class="kc">nil</span> <span class="c1">// stdio and tests: set by the process that starts the server
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="s">&#34;&#34;</span><span class="p">,</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;no authenticated caller&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>每个工具的第一件事就是调用它：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">owner</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nf">ownerOf</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">req</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="nx">n</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">h</span><span class="p">.</span><span class="nx">b</span><span class="p">.</span><span class="nf">GetNote</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">a</span><span class="p">.</span><span class="nx">ID</span><span class="p">)</span>
+</span></span></code></pre><p>第二个分支是给 stdio 和测试用的。stdio 模式下 server 是用户自己启动的本地进程，没有 HTTP 请求，身份由启动它的进程决定：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">server</span><span class="p">.</span><span class="nf">Run</span><span class="p">(</span><span class="nx">notes</span><span class="p">.</span><span class="nf">WithOwner</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="s">&#34;alice&#34;</span><span class="p">),</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">StdioTransport</span><span class="p">{})</span>
+</span></span></code></pre><p>拿不到身份时一律报错，<strong>不要有&quot;默认用户&quot;</strong>。</p>
+<h2 id="heading-2">权限：复用后台的</h2>
+<p>MCP 层把确认过的 <code>owner</code> 传给后台，由后台决定这个用户能看到什么。不要在 MCP 层另建一套权限规则，两套规则迟早会不一致。</p>
+<p>一个细节：用户访问别人的笔记时，返回&quot;找不到&quot;，而不是&quot;没有权限&quot;。后者等于告诉对方这个 id 确实存在。</p>
+<h2 id="heading-3">审计日志</h2>
+<p>审计要回答：谁、在什么时候、调用了哪个工具、结果如何。用 SDK 的中间件可以一次覆盖所有工具，不用在每个工具里重复写：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1">// audit logs every tool call with who called it and how it ended.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">func</span> <span class="nf">audit</span><span class="p">(</span><span class="nx">log</span> <span class="o">*</span><span class="nx">slog</span><span class="p">.</span><span class="nx">Logger</span><span class="p">)</span> <span class="nx">mcp</span><span class="p">.</span><span class="nx">Middleware</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="kd">func</span><span class="p">(</span><span class="nx">next</span> <span class="nx">mcp</span><span class="p">.</span><span class="nx">MethodHandler</span><span class="p">)</span> <span class="nx">mcp</span><span class="p">.</span><span class="nx">MethodHandler</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kd">func</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">method</span> <span class="kt">string</span><span class="p">,</span> <span class="nx">req</span> <span class="nx">mcp</span><span class="p">.</span><span class="nx">Request</span><span class="p">)</span> <span class="p">(</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Result</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">			<span class="nx">call</span><span class="p">,</span> <span class="nx">ok</span> <span class="o">:=</span> <span class="nx">req</span><span class="p">.(</span><span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolRequest</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">			<span class="k">if</span> <span class="p">!</span><span class="nx">ok</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">				<span class="k">return</span> <span class="nf">next</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">method</span><span class="p">,</span> <span class="nx">req</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">			<span class="p">}</span>
+</span></span><span class="line"><span class="cl">			<span class="nx">start</span> <span class="o">:=</span> <span class="nx">time</span><span class="p">.</span><span class="nf">Now</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">			<span class="nx">res</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nf">next</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">method</span><span class="p">,</span> <span class="nx">req</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">			<span class="nx">owner</span><span class="p">,</span> <span class="nx">_</span> <span class="o">:=</span> <span class="nf">ownerOf</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">call</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">			<span class="nx">outcome</span> <span class="o">:=</span> <span class="s">&#34;ok&#34;</span>
+</span></span><span class="line"><span class="cl">			<span class="k">if</span> <span class="nx">r</span><span class="p">,</span> <span class="nx">ok</span> <span class="o">:=</span> <span class="nx">res</span><span class="p">.(</span><span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolResult</span><span class="p">);</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="o">||</span> <span class="p">(</span><span class="nx">ok</span> <span class="o">&amp;&amp;</span> <span class="nx">r</span><span class="p">.</span><span class="nx">IsError</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">				<span class="nx">outcome</span> <span class="p">=</span> <span class="s">&#34;error&#34;</span>
+</span></span><span class="line"><span class="cl">			<span class="p">}</span>
+</span></span><span class="line"><span class="cl">			<span class="nx">log</span><span class="p">.</span><span class="nf">Info</span><span class="p">(</span><span class="s">&#34;tool call&#34;</span><span class="p">,</span> <span class="s">&#34;actor_type&#34;</span><span class="p">,</span> <span class="s">&#34;agent&#34;</span><span class="p">,</span> <span class="s">&#34;owner&#34;</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="s">&#34;tool&#34;</span><span class="p">,</span> <span class="nx">call</span><span class="p">.</span><span class="nx">Params</span><span class="p">.</span><span class="nx">Name</span><span class="p">,</span>
+</span></span><span class="line"><span class="cl">				<span class="s">&#34;args_bytes&#34;</span><span class="p">,</span> <span class="nb">len</span><span class="p">(</span><span class="nx">call</span><span class="p">.</span><span class="nx">Params</span><span class="p">.</span><span class="nx">Arguments</span><span class="p">),</span> <span class="s">&#34;outcome&#34;</span><span class="p">,</span> <span class="nx">outcome</span><span class="p">,</span> <span class="s">&#34;ms&#34;</span><span class="p">,</span> <span class="nx">time</span><span class="p">.</span><span class="nf">Since</span><span class="p">(</span><span class="nx">start</span><span class="p">).</span><span class="nf">Milliseconds</span><span class="p">())</span>
+</span></span><span class="line"><span class="cl">			<span class="k">return</span> <span class="nx">res</span><span class="p">,</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">		<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="nx">s</span><span class="p">.</span><span class="nf">AddReceivingMiddleware</span><span class="p">(</span><span class="nf">audit</span><span class="p">(</span><span class="nx">log</span><span class="p">))</span>
+</span></span></code></pre><ul>
+<li><strong><code>mcp.Middleware</code></strong> 包住 server 收到的每一个请求。这里只关心工具调用，其他请求直接放行</li>
+<li><strong><code>actor_type=agent</code></strong>：标明这次操作是 AI 代用户发起的。将来排查问题时，能把它和用户亲手做的操作区分开</li>
+<li><strong><code>outcome</code></strong> 要同时看 <code>err</code> 和 <code>IsError</code>，因为工具执行失败是以正常结果的形式返回的（第 2 课）</li>
+<li><strong>参数只记大小，不记内容</strong>。参数里可能有用户的隐私或敏感数据。如果确实需要记录，就只记录经过挑选的字段</li>
+</ul>
+<p>实际输出：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span><span class="nt">&#34;time&#34;</span><span class="p">:</span><span class="s2">&#34;...&#34;</span><span class="p">,</span><span class="nt">&#34;level&#34;</span><span class="p">:</span><span class="s2">&#34;INFO&#34;</span><span class="p">,</span><span class="nt">&#34;msg&#34;</span><span class="p">:</span><span class="s2">&#34;tool call&#34;</span><span class="p">,</span><span class="nt">&#34;actor_type&#34;</span><span class="p">:</span><span class="s2">&#34;agent&#34;</span><span class="p">,</span><span class="nt">&#34;owner&#34;</span><span class="p">:</span><span class="s2">&#34;alice&#34;</span><span class="p">,</span><span class="nt">&#34;tool&#34;</span><span class="p">:</span><span class="s2">&#34;list_notes&#34;</span><span class="p">,</span><span class="nt">&#34;args_bytes&#34;</span><span class="p">:</span><span class="mi">2</span><span class="p">,</span><span class="nt">&#34;outcome&#34;</span><span class="p">:</span><span class="s2">&#34;ok&#34;</span><span class="p">,</span><span class="nt">&#34;ms&#34;</span><span class="p">:</span><span class="mi">0</span><span class="p">}</span>
+</span></span></code></pre><p>写操作除了在 MCP 层记日志，还应该让后台在自己的审计表里也标记操作来源。MCP 层的日志可能丢失，后台的记录才是事实来源。</p>
+<h2 id="-curl-">用 curl 验证</h2>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nv">NOTES_API_KEY</span><span class="o">=</span>dev-key ./bin/notes -http 127.0.0.1:8080
+</span></span></code></pre><pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1"># No token: 401</span>
+</span></span><span class="line"><span class="cl">curl -s -o /dev/null -w <span class="s1">&#39;%{http_code}\n&#39;</span> -X POST http://127.0.0.1:8080/mcp -d <span class="s1">&#39;{}&#39;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1"># With token: the caller&#39;s notes</span>
+</span></span><span class="line"><span class="cl">curl -s http://127.0.0.1:8080/mcp <span class="se">\
+</span></span></span><span class="line"><span class="cl"><span class="se"></span>  -H <span class="s1">&#39;Authorization: Bearer dev-key&#39;</span> <span class="se">\
+</span></span></span><span class="line"><span class="cl"><span class="se"></span>  -H <span class="s1">&#39;Content-Type: application/json&#39;</span> <span class="se">\
+</span></span></span><span class="line"><span class="cl"><span class="se"></span>  -H <span class="s1">&#39;Accept: application/json, text/event-stream&#39;</span> <span class="se">\
+</span></span></span><span class="line"><span class="cl"><span class="se"></span>  -d <span class="s1">&#39;{&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;id&#34;:1,&#34;method&#34;:&#34;tools/call&#34;,&#34;params&#34;:{&#34;name&#34;:&#34;list_notes&#34;,&#34;arguments&#34;:{}}}&#39;</span>
+</span></span></code></pre><p>接入 Claude Code 时带上请求头：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">claude mcp add --transport http notes https://你的域名/mcp --header <span class="s2">&#34;Authorization: Bearer &lt;token&gt;&#34;</span>
+</span></span></code></pre><h2 id="heading-4">练习</h2>
+<ol>
+<li>加第二个用户和 API key，确认两人互相看不到对方的笔记</li>
+<li>把验证函数换成校验 HS256 签名的 JWT，从 <code>sub</code> 取用户 id、从 <code>exp</code> 取过期时间</li>
+<li>给审计日志加一个请求 id，让同一次调用在 MCP 层和后台的日志能对上</li>
+</ol>
+<h2 id="heading-5">检查问题</h2>
+<ol>
+<li>为什么不能用工具参数来传用户 id？</li>
+<li>stdio 模式下身份从哪里来？</li>
+<li>审计中间件为什么要同时检查 <code>err</code> 和 <code>IsError</code>？</li>
+</ol>
+
+</article>
+<nav class="pager">
+  <a class="prev" href="04-http.html"><span>上一篇</span>第 4 课：Streamable HTTP 与部署</a>
+  <a class="next" href="06-writes.html"><span>下一篇</span>第 6 课：写操作要有人把关</a>
+</nav>
+</main>
+</div>
+
+</body>
+</html>

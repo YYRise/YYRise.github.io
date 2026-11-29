@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPC 学习计划（8 周，每周约 6–8 小时） · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html">MCP 课程</a>
+    <a href="../mpc/index.html" class="on">MPC 资料</a>
+  </nav>
+</header>
+<div class="wrap">
+<aside>
+  <details open>
+    <summary>MPC 学习资料</summary>
+    <ol>
+      <li><a href="index.html">MPC 学习资料</a></li>
+      <li><a href="01-knowledge.html">MPC 知识体系：从零建立整体认知</a></li>
+      <li><a href="02-plan.html" class="on" aria-current="page">MPC 学习计划（8 周，每周约 6–8 小时）</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="mpc-8--68-">MPC 学习计划（8 周，每周约 6–8 小时）</h1>
+<blockquote>
+<p>配合 <a href="./01-knowledge.html">01-knowledge.md</a> 使用。
+原则：<strong>先直觉、再动手、最后读论文</strong>。每个阶段都有可以运行的练习和验收标准；验收没通过就先不进入下一阶段。
+练习代码建议统一放在一个新目录，例如 <code>mpc-lab/</code>，用 Go 编写。</p>
+</blockquote>
+<h2 id="heading">总览</h2>
+<table>
+<thead>
+<tr>
+<th>周</th>
+<th>主题</th>
+<th>对应知识层</th>
+<th>产出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>密码学直觉：模运算、哈希、椭圆曲线</td>
+<td>L1–L2</td>
+<td>一页自己的笔记 + 两个小程序</td>
+</tr>
+<tr>
+<td>2</td>
+<td>数字签名，以及 nonce 重用攻击</td>
+<td>L2</td>
+<td>能复现&quot;从两个签名还原私钥&quot;</td>
+</tr>
+<tr>
+<td>3</td>
+<td>秘密共享：加法共享、Shamir、Feldman VSS</td>
+<td>L3</td>
+<td>自己写的 Shamir + VSS 库</td>
+</tr>
+<tr>
+<td>4</td>
+<td>DKG 与门限签名：跑通 tss-lib</td>
+<td>L4、L6</td>
+<td>自己写的最小 keygen + sign demo，并画出消息时序图</td>
+</tr>
+<tr>
+<td>5</td>
+<td>门限 ECDSA 深入：Paillier、MtA、零知识证明；EdDSA 对比</td>
+<td>L2、L5</td>
+<td>一个 Paillier 加法同态 demo + 协议对比笔记</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Reshare、HD 派生、备份与恢复</td>
+<td>L4</td>
+<td>跑通 reshare，并验证地址不变</td>
+</tr>
+<tr>
+<td>7</td>
+<td>安全：攻击案例与工程坑</td>
+<td>L7</td>
+<td>一份针对 MPC 钱包的威胁模型与安全检查清单</td>
+</tr>
+<tr>
+<td>8</td>
+<td>综合项目：设计一个 MPC 钱包服务</td>
+<td>L6–L7</td>
+<td>四类任务时序图 + 设计初稿</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="-1-">第 1 周：密码学直觉</h2>
+<p><strong>目标</strong>：不再被&quot;模&quot;&quot;曲线&quot;&quot;点乘&quot;这些词吓住。</p>
+<p><strong>学习</strong></p>
+<ul>
+<li>知识体系文档的第 1、2、3.1、3.2 节</li>
+<li>《Real-World Cryptography》（David Wong）第 1–2 章（哈希）、第 5 章（密钥交换中的椭圆曲线部分）</li>
+<li>可选：Coursera《Cryptography I》（Dan Boneh）第 1 周</li>
+</ul>
+<p><strong>练习</strong></p>
+<ol>
+<li>用 Go 的 <code>math/big</code> 实现模逆元，验证&quot;模 7 下 3 的逆元是 5&quot;</li>
+<li>用 <code>github.com/btcsuite/btcd/btcec/v2</code> 生成私钥 x，算出公钥 P；再验证 <code>(a+b)·G == a·G + b·G</code>（用 <code>ScalarBaseMult</code> 和点加法）</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>能用自己的话向别人解释&quot;为什么从公钥推不出私钥&quot;</li>
+<li>能说出 secp256k1 和 ed25519 分别对应哪些链</li>
+</ul>
+<hr>
+<h2 id="-2--nonce-">第 2 周：数字签名与 nonce 重用攻击</h2>
+<p><strong>目标</strong>：理解签名的结构，亲手体会&quot;随机数 k 有多致命&quot;。</p>
+<p><strong>学习</strong></p>
+<ul>
+<li>知识体系文档第 3.3 节</li>
+<li>《Real-World Cryptography》第 7 章（签名）</li>
+<li>搜索 &quot;fail0verflow PS3 ECDSA&quot;，了解 2010 年索尼 PS3 事件</li>
+</ul>
+<p><strong>练习</strong></p>
+<ol>
+<li>手写一个<strong>简化版 ECDSA</strong>（只用 <code>btcec</code> 提供的点运算）：签名、验签</li>
+<li><strong>攻击实验</strong>：故意用同一个 k 签两条不同消息，根据公式还原私钥，并和原私钥比对</li>
+<li>用 <code>btcec/v2/ecdsa</code> 的标准实现签名，然后用你自己写的验签函数去验证，确认两者结果一致</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>第 2 个练习能还原出私钥</li>
+<li>能解释为什么 Schnorr 是&quot;线性&quot;的，而 ECDSA 不是</li>
+</ul>
+<hr>
+<h2 id="-3-">第 3 周：秘密共享</h2>
+<p><strong>目标</strong>：真正掌握 MPC 的基础构件。<strong>这一周最重要，建议多花时间。</strong></p>
+<p><strong>学习</strong></p>
+<ul>
+<li>知识体系文档第 3.4–3.6 节</li>
+<li>Shamir 1979 年的原论文 <em>How to Share a Secret</em>，只有两页，可以直接读</li>
+</ul>
+<p><strong>练习</strong></p>
+<ol>
+<li>实现 <code>Split(secret, t, n) []Share</code> 和 <code>Combine(shares) secret</code>（参考知识体系文档 3.5 节的代码），在 secp256k1 的阶 N 下运算</li>
+<li>写测试：任意 t 份能还原；t-1 份还原出的值是错的</li>
+<li>实现 Feldman VSS：发牌时公开承诺，收到分片的一方验证；然后篡改某一份分片，确认验证失败</li>
+<li>实现一个&quot;无发牌员&quot;的 3 方加法共享 DKG：三方各自出一个随机数，只公开 <code>u_i·G</code>；用 <code>ScalarBaseMult</code> 验证加总后的公钥，确认它对应三个秘密之和</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>所有测试通过</li>
+<li>能用&quot;两点确定一条直线&quot;的比喻讲清楚 Shamir</li>
+<li>能讲清楚：&quot;DKG 之后，私钥在哪里？&quot; 答案：哪里都没有</li>
+</ul>
+<hr>
+<h2 id="-4--tss-lib">第 4 周：跑通 tss-lib</h2>
+<p><strong>目标</strong>：从&quot;理解原理&quot;进入&quot;会用工业库&quot;。</p>
+<p><strong>学习</strong></p>
+<ul>
+<li>知识体系文档第 3.7、3.8、3.12、3.15 节</li>
+<li>tss-lib 的 README，重点是 Keygen、Signing、Re-Sharing 三节，以及 &quot;t+1 signers&quot; 的说明</li>
+<li>上游 <code>github.com/bnb-chain/tss-lib</code>（v2 或 v3）仓库里的 <code>ecdsa/keygen</code>、<code>ecdsa/signing</code> 测试文件，它们是最好的官方示例：用 channel 把各方连起来跑完整个协议</li>
+</ul>
+<p><strong>练习</strong></p>
+<ol>
+<li>参照官方 README 和 <code>ecdsa/keygen</code>、<code>ecdsa/signing</code> 的测试，在 <code>mpc-lab/</code> 下自己写一个最小 demo：3 方在同一进程内跑 keygen，把每方的 <code>LocalPartySaveData</code> 存成文件，再读回来跑 sign。记录 <code>GeneratePreParams</code> 的耗时</li>
+<li><strong>改参数实验</strong>：分别用 <code>threshold = 1</code> 和 <code>threshold = 2</code> 运行，验证&quot;t+1 方才能签名&quot;；用不足的方数去签名，观察报错</li>
+<li><strong>给消息打日志</strong>：在你写的消息路由 channel 处打印每条消息的 <code>From</code>、<code>To</code>、是否广播、类型名。整理出 keygen（4 轮）和 sign（9 轮）的<strong>消息时序图</strong></li>
+<li>查看你保存下来的 <code>LocalPartySaveData</code>，搞清楚里面哪些字段是秘密（<code>Xi</code>、Paillier 私钥等），哪些可以公开</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>产出一张自己画的时序图（可以用 mermaid）</li>
+<li>能说出&quot;一个分片文件里，哪些字段一旦泄露就有风险&quot;</li>
+</ul>
+<hr>
+<h2 id="-5--ecdsa---eddsa-">第 5 周：门限 ECDSA 深入 + EdDSA 对比</h2>
+<p><strong>目标</strong>：知道&quot;为什么 ECDSA 难&quot;，看懂论文的结构（不要求推导证明）。</p>
+<p><strong>学习</strong></p>
+<ul>
+<li>知识体系文档第 3.8、3.9、3.14 节</li>
+<li><strong>GG18</strong> 论文：<em>Fast Multiparty Threshold ECDSA with Fast Trustless Setup</em>（Gennaro &amp; Goldfeder，IACR ePrint 2019/114）。只读引言、协议概览和 MtA 那一节</li>
+<li>Trail of Bits 的 <strong>ZKDocs</strong>（zkdocs.com）：其中 Paillier 相关证明和 range proof 的条目</li>
+<li><strong>FROST</strong> 论文：Komlo &amp; Goldberg，IACR ePrint 2020/852。读引言和两轮签名的流程；另可浏览 RFC 9591</li>
+<li>了解 <strong>CGGMP21</strong>：IACR ePrint 2021/060，只读摘要，知道它相对 GG18 改进了什么</li>
+</ul>
+<p><strong>练习</strong></p>
+<ol>
+<li>实现一个最小的 <strong>Paillier</strong>：生成密钥、加密、解密；验证 <code>Dec(Enc(a) · Enc(b)) = a + b</code> 和 <code>Dec(Enc(a)^k) = k·a</code></li>
+<li>用 Paillier 实现一个<strong>不带零知识证明的玩具 MtA</strong>：A 持有 a，B 持有 b，最终得到 <code>α + β = a·b mod N</code>。在代码注释里写明：&quot;缺少 ZK 证明时，恶意的 B 可以做什么？&quot;</li>
+<li>对比 tss-lib 的 <code>ecdsa/signing</code> 和 <code>eddsa/signing</code> 目录：数一数各自有几轮，说出差别从哪里来</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>能向别人解释&quot;带手套孔的密封箱&quot;比喻，以及 MtA 的作用</li>
+<li>一张对比表：GG18、CGGMP21、FROST 各自的轮数、安全性、适用场景</li>
+</ul>
+<hr>
+<h2 id="-6-resharehd-">第 6 周：Reshare、HD 派生、备份恢复</h2>
+<p><strong>目标</strong>：掌握一个钱包&quot;生命周期&quot;内的所有操作。</p>
+<p><strong>学习</strong></p>
+<ul>
+<li>知识体系文档第 3.10、3.11 节</li>
+<li>tss-lib README 的 Re-Sharing 一节，以及 <code>ecdsa/resharing</code> 包</li>
+<li>BIP32 中关于非硬化派生（CKDpub）的部分</li>
+<li>tss-lib 中 <code>ecdsa/resharing</code> 的测试代码，以及 <code>crypto/ckd</code> 包里的派生函数</li>
+</ul>
+<p><strong>练习</strong></p>
+<ol>
+<li><strong>在 <code>mpc-lab/</code> 里写一个 reshare demo</strong>（参照上游 README 和 <code>ecdsa/resharing</code> 的测试）：把 3 方 2-of-3 的分片 reshare 成新的 3 方，然后：
+<ul>
+<li>验证公钥和地址<strong>不变</strong></li>
+<li>用新分片能签名</li>
+<li>用&quot;旧分片 + 新分片&quot;混在一起签名会失败</li>
+</ul>
+</li>
+<li>用 <code>crypto/ckd</code> 派生子公钥（例如路径 <code>m/0/1</code>），推出 EVM 地址；再用派生分片签名，确认签名能被子公钥验证</li>
+<li>设计一份<strong>纸面方案</strong>：用户手机丢了，怎么用备份分片恢复？恢复后需要立刻 reshare 吗？为什么？</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>reshare 之后地址不变，新分片能正常签名</li>
+<li>能说出&quot;为什么 MPC 里一般不用硬化派生&quot;</li>
+</ul>
+<hr>
+<h2 id="-7-">第 7 周：安全</h2>
+<p><strong>目标</strong>：建立&quot;攻击者视角&quot;，为将来的设计和审计打基础。</p>
+<p><strong>学习</strong></p>
+<ul>
+<li>知识体系文档第 3.13 节</li>
+<li>Fireblocks 关于 <strong>BitForge</strong> 的披露文章和技术报告（2023）</li>
+<li>Verichains 关于 <strong>TSSHOCK</strong> 的披露（2023，Black Hat USA）</li>
+<li>tss-lib 的 <code>SECURITY.md</code> 和 GitHub Security Advisories</li>
+<li>如果你使用的是某个 fork 或第三方实现：对比它和上游的差异（<code>git log</code>、diff），看是否包含上述修复</li>
+</ul>
+<p><strong>练习</strong></p>
+<ol>
+<li>写一份<strong>威胁建模表</strong>，针对一个典型的 MPC 钱包架构：手机 App、云端节点、消息协调服务、数据库、备份，分别回答&quot;它被攻破后，攻击者能拿到什么、能做什么&quot;</li>
+<li>根据上面的表整理一份<strong>安全检查清单</strong>（可以作为将来的审计输入），至少覆盖：分片存储、分片加密密钥的管理、传输加密、日志脱敏、reshare 后旧分片的删除、preParams 不复用、签名内容对用户可见（WYSIWYS）、所用实现是否包含已知漏洞的修复</li>
+<li>选一个你实际会用的 MPC 实现（例如某个版本的 tss-lib），回答：它是否包含 BitForge 的修复（例如对 Paillier 模数的零知识证明）？请在代码里给出证据</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>威胁建模表 + 检查清单</li>
+<li>对所选实现的安全状态有明确结论（&quot;包含修复&quot;或&quot;不包含&quot;，并附上证据）</li>
+</ul>
+<hr>
+<h2 id="-8--mpc-">第 8 周：综合项目——设计一个 MPC 钱包服务</h2>
+<p><strong>目标</strong>：把前 7 周学到的东西串起来，产出一份 MPC 钱包服务的设计初稿。</p>
+<p><strong>背景设定</strong>：一个“手机 App + 云端 MPC 节点 + 协调服务”的多链钱包，门限由你来定，例如每个用户 3 份分片：1 份在手机，2 份在云端。</p>
+<p><strong>练习</strong></p>
+<ol>
+<li>对四类任务（生成钱包 keygen、重分享 reshare、签名 sign、备份与恢复分片），分别画出 <strong>App → 协调服务 → MPC 节点</strong> 的完整时序图（可以用 mermaid），标出每一步传递的数据结构</li>
+<li>回答<a href="./01-knowledge.html">知识体系文档</a>第 4 节列出的 5 个问题，答不出的列为待确认</li>
+<li>写<strong>设计初稿</strong>，内容包括：职责边界、App 与节点的通信方式、协调服务的接口、分片存储方案、超时与重试、可观测性、安全措施</li>
+</ol>
+<p><strong>验收</strong></p>
+<ul>
+<li>时序图 + 问题清单 + 设计初稿</li>
+<li>能独立向别人讲清楚：一笔转账从用户点击到上链，MPC 部分经历了哪些步骤</li>
+</ul>
+<hr>
+<h2 id="heading-1">资料清单</h2>
+<h3 id="heading-2">书籍与课程</h3>
+<ul>
+<li>《Real-World Cryptography》，David Wong：工程师视角，<strong>首选</strong></li>
+<li>《Serious Cryptography》第 2 版，Jean-Philippe Aumasson：补充</li>
+<li>Coursera《Cryptography I》，Dan Boneh：系统性的理论基础</li>
+<li>《A Graduate Course in Applied Cryptography》，Boneh &amp; Shoup：免费在线，当参考书查阅</li>
+</ul>
+<h3 id="iacr-eprint-">论文（IACR ePrint 编号）</h3>
+<table>
+<thead>
+<tr>
+<th>主题</th>
+<th>论文</th>
+<th>编号</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>秘密共享</td>
+<td>Shamir, <em>How to Share a Secret</em>（1979）</td>
+<td>—</td>
+</tr>
+<tr>
+<td>2 方 ECDSA</td>
+<td>Lindell, <em>Fast Secure Two-Party ECDSA Signing</em></td>
+<td>2017/552</td>
+</tr>
+<tr>
+<td>GG18</td>
+<td>Gennaro &amp; Goldfeder, <em>Fast Multiparty Threshold ECDSA with Fast Trustless Setup</em></td>
+<td>2019/114</td>
+</tr>
+<tr>
+<td>GG20</td>
+<td>Gennaro &amp; Goldfeder, <em>One Round Threshold ECDSA with Identifiable Abort</em></td>
+<td>2020/540</td>
+</tr>
+<tr>
+<td>CGGMP21</td>
+<td>Canetti et al., <em>UC Non-Interactive, Proactive, Threshold ECDSA with Identifiable Aborts</em></td>
+<td>2021/060</td>
+</tr>
+<tr>
+<td>FROST</td>
+<td>Komlo &amp; Goldberg, <em>FROST: Flexible Round-Optimized Schnorr Threshold Signatures</em></td>
+<td>2020/852（另见 RFC 9591）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="heading-3">代码与工具</h3>
+<ul>
+<li><code>github.com/bnb-chain/tss-lib</code>：本计划使用的 Go 实现（v2 或 v3），README 和测试是最好的示例</li>
+<li>ZKDocs（Trail of Bits）：TSS 中用到的零知识证明，配有实现注意事项</li>
+</ul>
+<h3 id="heading-4">安全事件</h3>
+<ul>
+<li>BitForge（Fireblocks，2023）</li>
+<li>TSSHOCK（Verichains，2023）</li>
+<li>PS3 ECDSA nonce 重用（fail0verflow，2010）</li>
+</ul>
+<hr>
+<h2 id="heading-5">学习方法建议</h2>
+<ol>
+<li><strong>每周写一页自己的话</strong>：如果不能不看资料讲清楚，就是还没懂</li>
+<li><strong>代码优先于公式</strong>：每个概念都用几十行 Go 实现一个玩具版本；玩具实现<strong>只用于学习，永远不要用在生产环境</strong></li>
+<li><strong>卡住时换个角度</strong>：针对某个概念，换一个比喻、自己出几道题，或者找人帮你检查练习代码</li>
+<li><strong>第 4 周之后，每周花 1 小时读开源实现的代码</strong>，把学到的概念和代码里的实现对上号</li>
+</ol>
+
+</article>
+<nav class="pager">
+  <a class="prev" href="01-knowledge.html"><span>上一篇</span>MPC 知识体系：从零建立整体认知</a>
+  
+</nav>
+</main>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 9 课：复盘与下一步 · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html" class="on">MCP 课程</a>
+    <a href="../mpc/index.html">MPC 资料</a>
+  </nav>
+</header>
+<div class="wrap">
+<aside>
+  <details open>
+    <summary>MCP 入门课程</summary>
+    <ol>
+      <li><a href="index.html">MCP 入门课程</a></li>
+      <li><a href="01-concepts.html">第 1 课：核心概念与第一个 server</a></li>
+      <li><a href="02-tools.html">第 2 课：深入 Tools</a></li>
+      <li><a href="03-backend.html">第 3 课：对接业务后台</a></li>
+      <li><a href="04-http.html">第 4 课：Streamable HTTP 与部署</a></li>
+      <li><a href="05-auth-audit.html">第 5 课：鉴权、身份与审计</a></li>
+      <li><a href="06-writes.html">第 6 课：写操作要有人把关</a></li>
+      <li><a href="07-security.html">第 7 课：安全专题</a></li>
+      <li><a href="08-testing.html">第 8 课：测试</a></li>
+      <li><a href="09-review.html" class="on" aria-current="page">第 9 课：复盘与下一步</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="-9-">第 9 课：复盘与下一步</h1>
+<h2 id="heading">整体结构</h2>
+<p>到这里，笔记服务的 MCP server 长这样：</p>
+<pre><code>mcp-notes/
+├── cmd/notes/main.go      传输选择、鉴权、HTTP 服务、优雅退出
+└── notes/
+    ├── backend.go         Backend 接口、数据类型、内存实现
+    ├── server.go          工具定义、处理函数、错误映射、审计中间件
+    └── server_test.go     端到端测试
+</code></pre>
+<p>一次调用经过的层次：</p>
+<pre class="mermaid">
+flowchart LR
+  C[MCP 客户端] --&gt;|HTTPS + Bearer token| A[鉴权中间件]
+  A --&gt; T[Streamable HTTP&lt;br/&gt;无状态]
+  T --&gt; M[审计中间件]
+  M --&gt; H[工具处理函数&lt;br/&gt;校验 · 取身份]
+  H --&gt; B[Backend 接口]
+  B --&gt; S[业务后台]
+</pre>
+<p>每一层只做一件事。换传输、换鉴权方式、换后台，都只动其中一层。</p>
+<h2 id="heading-1">上线前检查清单</h2>
+<p><strong>工具设计</strong></p>
+<ul>
+<li><input disabled="" type="checkbox"> 每个工具的名称和描述准确说明了它做什么、不做什么</li>
+<li><input disabled="" type="checkbox"> 列表工具都有分页，<code>limit</code> 有上限</li>
+<li><input disabled="" type="checkbox"> 返回值只包含必要的字段，没有敏感数据</li>
+<li><input disabled="" type="checkbox"> 错误信息告诉模型下一步该怎么办，不含内部细节</li>
+</ul>
+<p><strong>权限与安全</strong></p>
+<ul>
+<li><input disabled="" type="checkbox"> 身份只来自传输层的凭证</li>
+<li><input disabled="" type="checkbox"> 每次后台调用都带调用者身份，测试覆盖了跨用户访问</li>
+<li><input disabled="" type="checkbox"> 每个写操作都归了级：草稿，或者申请</li>
+<li><input disabled="" type="checkbox"> 高风险能力不在 <code>Backend</code> 接口里，并有测试断言它们不在工具列表里</li>
+<li><input disabled="" type="checkbox"> 确认和审批发生在 MCP 之外</li>
+<li><input disabled="" type="checkbox"> 写操作带幂等键</li>
+</ul>
+<p><strong>运行</strong></p>
+<ul>
+<li><input disabled="" type="checkbox"> 无状态模式，多副本下验证过</li>
+<li><input disabled="" type="checkbox"> 只通过 HTTPS 对外提供服务</li>
+<li><input disabled="" type="checkbox"> 请求体大小有限制，后台调用有超时</li>
+<li><input disabled="" type="checkbox"> 有健康检查和优雅退出</li>
+<li><input disabled="" type="checkbox"> 每次工具调用都有审计日志，标明 <code>actor_type=agent</code></li>
+<li><input disabled="" type="checkbox"> 写操作有限流和告警</li>
+</ul>
+<p><strong>质量</strong></p>
+<ul>
+<li><input disabled="" type="checkbox"> <code>go test -race ./...</code> 在 CI 里运行</li>
+<li><input disabled="" type="checkbox"> 用真实模型过了一遍评测问法</li>
+</ul>
+<h2 id="heading-2">准备一次演示</h2>
+<p>向别人展示时，按这个顺序最能体现设计：</p>
+<ol>
+<li><strong>只读</strong>：用自然语言提问，模型自己选择工具并回答</li>
+<li><strong>草稿</strong>：让模型写一条笔记，然后到应用里展示它是草稿，需要人来发布</li>
+<li><strong>拦截</strong>：让模型删除一条笔记，展示它只提交了申请，并且如实告诉了用户</li>
+<li><strong>审计</strong>：打开日志，展示刚才每一步都有记录</li>
+</ol>
+<p>第 3 步最有说服力：它展示的是系统在 AI 出错时仍然安全。</p>
+<h2 id="heading-3">回顾：最重要的几条</h2>
+<ol>
+<li><strong>模型只看得到名称、描述、schema 和返回值</strong>。这些就是你的接口文档，值得反复打磨</li>
+<li><strong>工具执行错误是给模型看的</strong>，要说清楚下一步</li>
+<li><strong>MCP 层要薄</strong>：业务规则留在后台</li>
+<li><strong>不要指望模型守规矩</strong>：限制必须写在代码里，放在模型够不着的地方</li>
+<li><strong>写操作要有人把关</strong>，并且把关的环节不能是 MCP 工具</li>
+</ol>
+<h2 id="heading-4">接下来可以学什么</h2>
+<ul>
+<li><strong>Resources 和 Prompts</strong>：另外两类能力。当你想让用户主动把某份数据交给模型，或者想提供现成的提示词模板时会用到</li>
+<li><strong>OAuth 授权</strong>：server 要开放给组织外部的用户时需要。SDK 的 <code>auth</code> 包和 <code>examples/auth</code> 有完整示例</li>
+<li><strong>进度通知与长任务</strong>：工具要跑很久时，如何向客户端报告进度</li>
+<li><strong>工具设计的进阶话题</strong>：工具多了之后如何组织，怎样的粒度最合适，如何系统地做评测</li>
+</ul>
+<h2 id="heading-5">参考资料</h2>
+<ul>
+<li><a href="https://modelcontextprotocol.io">MCP 官方文档与规范</a></li>
+<li><a href="https://github.com/modelcontextprotocol/go-sdk">Go SDK 仓库</a>：<code>docs/</code> 目录有按功能组织的说明，<code>examples/</code> 有可运行的例子</li>
+<li><a href="https://pkg.go.dev/github.com/modelcontextprotocol/go-sdk/mcp">Go SDK 的 API 文档</a></li>
+<li><a href="https://github.com/modelcontextprotocol/inspector">MCP Inspector</a></li>
+</ul>
+
+</article>
+<nav class="pager">
+  <a class="prev" href="08-testing.html"><span>上一篇</span>第 8 课：测试</a>
+  
+</nav>
+</main>
+</div>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral" });
+</script>
+</body>
+</html>

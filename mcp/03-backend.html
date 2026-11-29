@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 3 课：对接业务后台 · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html" class="on">MCP 课程</a>
+    <a href="../mpc/index.html">MPC 资料</a>
+  </nav>
+</header>
+<div class="wrap">
+<aside>
+  <details open>
+    <summary>MCP 入门课程</summary>
+    <ol>
+      <li><a href="index.html">MCP 入门课程</a></li>
+      <li><a href="01-concepts.html">第 1 课：核心概念与第一个 server</a></li>
+      <li><a href="02-tools.html">第 2 课：深入 Tools</a></li>
+      <li><a href="03-backend.html" class="on" aria-current="page">第 3 课：对接业务后台</a></li>
+      <li><a href="04-http.html">第 4 课：Streamable HTTP 与部署</a></li>
+      <li><a href="05-auth-audit.html">第 5 课：鉴权、身份与审计</a></li>
+      <li><a href="06-writes.html">第 6 课：写操作要有人把关</a></li>
+      <li><a href="07-security.html">第 7 课：安全专题</a></li>
+      <li><a href="08-testing.html">第 8 课：测试</a></li>
+      <li><a href="09-review.html">第 9 课：复盘与下一步</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="-3-">第 3 课：对接业务后台</h1>
+<p>MCP server 应该是一层<strong>薄薄的适配层</strong>：校验参数、确认身份、调用后台、把结果翻译成模型好理解的形式。业务规则留在后台，不要在 MCP 层重新实现一遍，更不要绕过后台直接读写数据库。</p>
+<p>这样做的原因：后台已有的权限检查、数据校验和审计会自动生效；后台改了规则，MCP 层不用跟着改。</p>
+<h2 id="heading">用接口隔开</h2>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">Note</span> <span class="kd">struct</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">ID</span>     <span class="kt">string</span> <span class="s">`json:&#34;id&#34;`</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Title</span>  <span class="kt">string</span> <span class="s">`json:&#34;title&#34;`</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Body</span>   <span class="kt">string</span> <span class="s">`json:&#34;body&#34;`</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">Status</span> <span class="kt">string</span> <span class="s">`json:&#34;status&#34; jsonschema:&#34;draft or published&#34;`</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">var</span> <span class="nx">ErrNotFound</span> <span class="p">=</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;note not found&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">// Backend is everything the MCP layer needs from the business system.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">type</span> <span class="nx">Backend</span> <span class="kd">interface</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nf">ListNotes</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">owner</span> <span class="kt">string</span><span class="p">,</span> <span class="nx">offset</span><span class="p">,</span> <span class="nx">limit</span> <span class="kt">int</span><span class="p">)</span> <span class="p">(</span><span class="nx">notes</span> <span class="p">[]</span><span class="nx">Note</span><span class="p">,</span> <span class="nx">total</span> <span class="kt">int</span><span class="p">,</span> <span class="nx">err</span> <span class="kt">error</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nf">GetNote</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">id</span> <span class="kt">string</span><span class="p">)</span> <span class="p">(</span><span class="nx">Note</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nf">CreateDraft</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">idemKey</span><span class="p">,</span> <span class="nx">title</span><span class="p">,</span> <span class="nx">body</span> <span class="kt">string</span><span class="p">)</span> <span class="p">(</span><span class="nx">Note</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nf">RequestDelete</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">idemKey</span><span class="p">,</span> <span class="nx">noteID</span><span class="p">,</span> <span class="nx">reason</span> <span class="kt">string</span><span class="p">)</span> <span class="p">(</span><span class="nx">DeleteRequest</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>三个设计点：</p>
+<ul>
+<li><strong>接口由使用方定义</strong>。<code>Backend</code> 只列出 MCP 层用得到的方法，而不是后台的全部接口。这个列表本身就是&quot;AI 能做什么&quot;的清单，评审时一目了然</li>
+<li><strong>每个方法都带 <code>owner</code></strong>。调用者身份由 MCP 层确认后显式传入，后台据此过滤数据。不存在&quot;不带身份的查询&quot;</li>
+<li><strong>接口里没有 <code>DeleteNote</code> 和 <code>PublishNote</code></strong>。MCP 层根本拿不到这两个能力，也就不可能被诱导去调用。第 6 课会展开讲</li>
+</ul>
+<p>处理函数通过一个小 struct 拿到后台：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">handlers</span> <span class="kd">struct</span><span class="p">{</span> <span class="nx">b</span> <span class="nx">Backend</span> <span class="p">}</span>
+</span></span></code></pre><h2 id="heading-1">两个实现</h2>
+<p><strong>内存实现</strong>用于测试和本地开发：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1">// Memory is an in-memory Backend for tests and local runs.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">type</span> <span class="nx">Memory</span> <span class="kd">struct</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">mu</span>    <span class="nx">sync</span><span class="p">.</span><span class="nx">Mutex</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">notes</span> <span class="kd">map</span><span class="p">[</span><span class="kt">string</span><span class="p">]</span><span class="kd">map</span><span class="p">[</span><span class="kt">string</span><span class="p">]</span><span class="nx">Note</span> <span class="c1">// owner -&gt; id -&gt; note
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="c1">// ...
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="p">(</span><span class="nx">m</span> <span class="o">*</span><span class="nx">Memory</span><span class="p">)</span> <span class="nf">GetNote</span><span class="p">(</span><span class="nx">_</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">id</span> <span class="kt">string</span><span class="p">)</span> <span class="p">(</span><span class="nx">Note</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">m</span><span class="p">.</span><span class="nx">mu</span><span class="p">.</span><span class="nf">Lock</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="k">defer</span> <span class="nx">m</span><span class="p">.</span><span class="nx">mu</span><span class="p">.</span><span class="nf">Unlock</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">n</span><span class="p">,</span> <span class="nx">ok</span> <span class="o">:=</span> <span class="nx">m</span><span class="p">.</span><span class="nx">notes</span><span class="p">[</span><span class="nx">owner</span><span class="p">][</span><span class="nx">id</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="p">!</span><span class="nx">ok</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">ErrNotFound</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">n</span><span class="p">,</span> <span class="kc">nil</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p><strong>真实实现</strong>调用后台的 API。后台提供 gRPC 就用生成的客户端，提供 HTTP 就写一个 HTTP 客户端，对 MCP 层来说没有区别。一个 HTTP 版本的骨架：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">HTTPBackend</span> <span class="kd">struct</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">base</span> <span class="kt">string</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">http</span> <span class="o">*</span><span class="nx">http</span><span class="p">.</span><span class="nx">Client</span> <span class="c1">// set Timeout; never use http.DefaultClient
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="p">(</span><span class="nx">b</span> <span class="o">*</span><span class="nx">HTTPBackend</span><span class="p">)</span> <span class="nf">GetNote</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">id</span> <span class="kt">string</span><span class="p">)</span> <span class="p">(</span><span class="nx">Note</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">req</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">http</span><span class="p">.</span><span class="nf">NewRequestWithContext</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">http</span><span class="p">.</span><span class="nx">MethodGet</span><span class="p">,</span> <span class="nx">b</span><span class="p">.</span><span class="nx">base</span><span class="o">+</span><span class="s">&#34;/notes/&#34;</span><span class="o">+</span><span class="nx">url</span><span class="p">.</span><span class="nf">PathEscape</span><span class="p">(</span><span class="nx">id</span><span class="p">),</span> <span class="kc">nil</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">req</span><span class="p">.</span><span class="nx">Header</span><span class="p">.</span><span class="nf">Set</span><span class="p">(</span><span class="s">&#34;X-On-Behalf-Of&#34;</span><span class="p">,</span> <span class="nx">owner</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">resp</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">b</span><span class="p">.</span><span class="nx">http</span><span class="p">.</span><span class="nf">Do</span><span class="p">(</span><span class="nx">req</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">defer</span> <span class="nx">resp</span><span class="p">.</span><span class="nx">Body</span><span class="p">.</span><span class="nf">Close</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="k">switch</span> <span class="nx">resp</span><span class="p">.</span><span class="nx">StatusCode</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="k">case</span> <span class="nx">http</span><span class="p">.</span><span class="nx">StatusOK</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">		<span class="kd">var</span> <span class="nx">n</span> <span class="nx">Note</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="nx">n</span><span class="p">,</span> <span class="nx">json</span><span class="p">.</span><span class="nf">NewDecoder</span><span class="p">(</span><span class="nx">resp</span><span class="p">.</span><span class="nx">Body</span><span class="p">).</span><span class="nf">Decode</span><span class="p">(</span><span class="o">&amp;</span><span class="nx">n</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">case</span> <span class="nx">http</span><span class="p">.</span><span class="nx">StatusNotFound</span><span class="p">:</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">ErrNotFound</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">fmt</span><span class="p">.</span><span class="nf">Errorf</span><span class="p">(</span><span class="s">&#34;backend GET note: status %d&#34;</span><span class="p">,</span> <span class="nx">resp</span><span class="p">.</span><span class="nx">StatusCode</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>注意 <code>ErrNotFound</code>：两个实现把各自的&quot;找不到&quot;都翻译成同一个哨兵错误，上层只需要判断它。</p>
+<h2 id="heading-2">超时与重试</h2>
+<ul>
+<li><strong>超时</strong>：每次后台调用都要有超时。用处理函数收到的 <code>ctx</code> 派生，客户端取消请求时后台调用也会随之取消</li>
+<li><strong>重试</strong>：只对幂等的读操作做有限次重试。写操作不要在 MCP 层自动重试，除非带了幂等键（第 6 课）。模型自己也会重试，两层重试叠加很容易放大故障</li>
+</ul>
+<h2 id="heading-3">错误映射</h2>
+<p>后台返回的错误不能原样丢给模型，原因有两个：模型看不懂内部错误码；内部细节（SQL、堆栈、内网地址）不应该泄露出去。</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1">// toolError turns backend errors into messages the model can act on.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">func</span> <span class="nf">toolError</span><span class="p">(</span><span class="nx">err</span> <span class="kt">error</span><span class="p">)</span> <span class="kt">error</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="k">switch</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="k">case</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">Is</span><span class="p">(</span><span class="nx">err</span><span class="p">,</span> <span class="nx">ErrNotFound</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;note not found: call list_notes to see valid ids&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">case</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">Is</span><span class="p">(</span><span class="nx">err</span><span class="p">,</span> <span class="nx">context</span><span class="p">.</span><span class="nx">DeadlineExceeded</span><span class="p">):</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;the notes service timed out: try again once&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;the notes service failed: do not retry, report this to the user&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>规则：</p>
+<ul>
+<li>已知的业务错误：翻译成&quot;发生了什么 + 接下来怎么办&quot;</li>
+<li>未知错误：给一句通用的话，并明确告诉模型不要重试。<strong>原始错误写进日志</strong>，不要返回</li>
+</ul>
+<h2 id="heading-4">练习</h2>
+<ol>
+<li>写出 <code>Memory</code> 的 <code>ListNotes</code>，注意排序要稳定，否则翻页会漏数据或重复</li>
+<li>用 <code>httptest.NewServer</code> 模拟一个后台，为 <code>HTTPBackend.GetNote</code> 写测试，覆盖 200、404 和 500</li>
+<li>列出你自己业务后台的接口，圈出哪些该进 <code>Backend</code>、哪些不该</li>
+</ol>
+<h2 id="heading-5">检查问题</h2>
+<ol>
+<li>为什么 MCP 层不应该直接连数据库？</li>
+<li><code>Backend</code> 接口里故意不放 <code>DeleteNote</code>，这带来什么好处？</li>
+<li>后台返回了一个没见过的错误，应该给模型返回什么？原始错误去哪里？</li>
+</ol>
+
+</article>
+<nav class="pager">
+  <a class="prev" href="02-tools.html"><span>上一篇</span>第 2 课：深入 Tools</a>
+  <a class="next" href="04-http.html"><span>下一篇</span>第 4 课：Streamable HTTP 与部署</a>
+</nav>
+</main>
+</div>
+
+</body>
+</html>

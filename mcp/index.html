@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP 入门课程 · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html" class="on">MCP 课程</a>
+    <a href="../mpc/index.html">MPC 资料</a>
+  </nav>
+</header>
+<div class="wrap">
+<aside>
+  <details open>
+    <summary>MCP 入门课程</summary>
+    <ol>
+      <li><a href="index.html" class="on" aria-current="page">MCP 入门课程</a></li>
+      <li><a href="01-concepts.html">第 1 课：核心概念与第一个 server</a></li>
+      <li><a href="02-tools.html">第 2 课：深入 Tools</a></li>
+      <li><a href="03-backend.html">第 3 课：对接业务后台</a></li>
+      <li><a href="04-http.html">第 4 课：Streamable HTTP 与部署</a></li>
+      <li><a href="05-auth-audit.html">第 5 课：鉴权、身份与审计</a></li>
+      <li><a href="06-writes.html">第 6 课：写操作要有人把关</a></li>
+      <li><a href="07-security.html">第 7 课：安全专题</a></li>
+      <li><a href="08-testing.html">第 8 课：测试</a></li>
+      <li><a href="09-review.html">第 9 课：复盘与下一步</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="mcp-">MCP 入门课程</h1>
+<p>MCP（Model Context Protocol，模型上下文协议）是 AI 应用和外部系统之间的一套开放协议。你把自己的服务包装成一个 <strong>MCP server</strong>，Claude Code、Claude Desktop、各种 IDE 插件这类 AI 应用就能发现并调用它提供的工具。</p>
+<p>这套课程面向<strong>没做过 MCP、但熟悉 Go 后端开发</strong>的工程师。学完后你能独立写出一个可以部署到线上、带鉴权和审计、写操作有人把关的 MCP 服务。</p>
+<h2 id="heading">课程安排</h2>
+<table>
+<thead>
+<tr>
+<th>课</th>
+<th>主题</th>
+<th>产出</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="01-concepts.html">第 1 课</a></td>
+<td>核心概念与第一个 server</td>
+<td>一个 <code>hello</code> 工具，能在 Inspector 和 Claude Code 里调用</td>
+</tr>
+<tr>
+<td><a href="02-tools.html">第 2 课</a></td>
+<td>深入 Tools</td>
+<td>带分页的 <code>list_notes</code>，以及模型看得懂的错误信息</td>
+</tr>
+<tr>
+<td><a href="03-backend.html">第 3 课</a></td>
+<td>对接业务后台</td>
+<td><code>Backend</code> 接口、内存实现、错误映射</td>
+</tr>
+<tr>
+<td><a href="04-http.html">第 4 课</a></td>
+<td>Streamable HTTP 与部署</td>
+<td>无状态 HTTP 服务、健康检查、优雅退出</td>
+</tr>
+<tr>
+<td><a href="05-auth-audit.html">第 5 课</a></td>
+<td>鉴权、身份与审计</td>
+<td>Bearer token 中间件、按调用者隔离数据、审计日志</td>
+</tr>
+<tr>
+<td><a href="06-writes.html">第 6 课</a></td>
+<td>写操作要有人把关</td>
+<td>草稿工具、申请工具、幂等键</td>
+</tr>
+<tr>
+<td><a href="07-security.html">第 7 课</a></td>
+<td>安全专题</td>
+<td>提示词注入的威胁模型和一组攻击用例</td>
+</tr>
+<tr>
+<td><a href="08-testing.html">第 8 课</a></td>
+<td>测试</td>
+<td>用内存传输做端到端测试</td>
+</tr>
+<tr>
+<td><a href="09-review.html">第 9 课</a></td>
+<td>复盘与下一步</td>
+<td>上线前检查清单</td>
+</tr>
+</tbody>
+</table>
+<h2 id="heading-1">贯穿全课的例子</h2>
+<p>所有课程围绕同一个小项目：一个<strong>笔记服务</strong>的 MCP server。它有四个工具：</p>
+<ul>
+<li><code>list_notes</code>、<code>get_note</code>：只读</li>
+<li><code>create_note_draft</code>：写操作，但只创建草稿，由人在应用里发布</li>
+<li><code>request_note_deletion</code>：高风险操作，AI 只能提交删除申请，不能真的删除</li>
+</ul>
+<p>选笔记是因为业务足够简单，注意力可以放在 MCP 本身。把&quot;笔记&quot;换成你自己的业务对象，结构是一样的。</p>
+<h2 id="heading-2">环境与版本</h2>
+<ul>
+<li>Go 1.24 或更新</li>
+<li>官方 Go SDK：<code>github.com/modelcontextprotocol/go-sdk</code>。课程里的代码在 <strong>v1.8.0</strong> 上编译并运行过</li>
+<li>Node.js（只用来跑调试工具 Inspector）</li>
+<li>一个 MCP 客户端，课程用 Claude Code</li>
+</ul>
+<p>SDK 和协议都在快速演进。遇到课程和实际行为不一致时，以 SDK 源码和 <a href="https://pkg.go.dev/github.com/modelcontextprotocol/go-sdk/mcp">pkg.go.dev 上的文档</a>为准。</p>
+<h2 id="heading-3">怎么学</h2>
+<ol>
+<li><strong>一次一课</strong>，每课末尾有检查问题，答不上来就回头再看</li>
+<li><strong>代码自己敲</strong>：课程给出完整代码是为了让你能对照，不是让你复制</li>
+<li><strong>每课都在客户端里实测</strong>：MCP 的很多问题只有模型真的来调用时才会暴露</li>
+</ol>
+
+</article>
+<nav class="pager">
+  <span></span>
+  <a class="next" href="01-concepts.html"><span>下一篇</span>第 1 课：核心概念与第一个 server</a>
+</nav>
+</main>
+</div>
+
+</body>
+</html>

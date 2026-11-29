@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MPC 学习资料 · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html">MCP 课程</a>
+    <a href="../mpc/index.html" class="on">MPC 资料</a>
+  </nav>
+</header>
+<div class="wrap">
+<aside>
+  <details open>
+    <summary>MPC 学习资料</summary>
+    <ol>
+      <li><a href="index.html" class="on" aria-current="page">MPC 学习资料</a></li>
+      <li><a href="01-knowledge.html">MPC 知识体系：从零建立整体认知</a></li>
+      <li><a href="02-plan.html">MPC 学习计划（8 周，每周约 6–8 小时）</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="mpc-">MPC 学习资料</h1>
+<p>MPC（Secure Multi-Party Computation，安全多方计算）在钱包领域的落地形态是 TSS（门限签名）：私钥被拆成多份分片，分别由不同的参与方持有，签名时多方协作产生一个普通签名，而<strong>完整的私钥从来没有存在过</strong>。</p>
+<p>这份资料面向<strong>熟悉后端开发、但没有密码学背景</strong>的工程师，由两篇文章组成：</p>
+<table>
+<thead>
+<tr>
+<th>文章</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="01-knowledge.html">01 MPC 知识体系</a></td>
+<td>从“单私钥有什么问题”讲起，逐个拆解模运算、椭圆曲线、签名、秘密共享、DKG、门限签名、Reshare、HD 派生、已知攻击等概念，每个概念配比喻和小例子</td>
+</tr>
+<tr>
+<td><a href="02-plan.html">02 MPC 学习计划</a></td>
+<td>8 周、每周约 6–8 小时的动手计划，每周有练习和验收标准，最后一周是综合项目：设计一个 MPC 钱包服务</td>
+</tr>
+</tbody>
+</table>
+<h2 id="heading">怎么读</h2>
+<ol>
+<li>先读知识体系的第 1–2 节，建立全局图景和知识地图。</li>
+<li>按学习计划一周一周往下走，需要哪个概念就回到知识体系里对应的小节。</li>
+<li>练习代码统一放在一个新目录（例如 <code>mpc-lab/</code>），用 Go 编写；玩具实现只用于学习，永远不要用在生产环境。</li>
+<li>第 3 周的秘密共享是整个计划里最重要的一周，建议多花时间。</li>
+</ol>
+
+</article>
+<nav class="pager">
+  <span></span>
+  <a class="next" href="01-knowledge.html"><span>下一篇</span>MPC 知识体系：从零建立整体认知</a>
+</nav>
+</main>
+</div>
+
+</body>
+</html>

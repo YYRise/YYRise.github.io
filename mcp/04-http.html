@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 4 课：Streamable HTTP 与部署 · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html" class="on">MCP 课程</a>
+    <a href="../mpc/index.html">MPC 资料</a>
+  </nav>
+</header>
+<div class="wrap">
+<aside>
+  <details open>
+    <summary>MCP 入门课程</summary>
+    <ol>
+      <li><a href="index.html">MCP 入门课程</a></li>
+      <li><a href="01-concepts.html">第 1 课：核心概念与第一个 server</a></li>
+      <li><a href="02-tools.html">第 2 课：深入 Tools</a></li>
+      <li><a href="03-backend.html">第 3 课：对接业务后台</a></li>
+      <li><a href="04-http.html" class="on" aria-current="page">第 4 课：Streamable HTTP 与部署</a></li>
+      <li><a href="05-auth-audit.html">第 5 课：鉴权、身份与审计</a></li>
+      <li><a href="06-writes.html">第 6 课：写操作要有人把关</a></li>
+      <li><a href="07-security.html">第 7 课：安全专题</a></li>
+      <li><a href="08-testing.html">第 8 课：测试</a></li>
+      <li><a href="09-review.html">第 9 课：复盘与下一步</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="-4-streamable-http-">第 4 课：Streamable HTTP 与部署</h1>
+<p>stdio 只能在用户自己的机器上用。要让团队里的人都能用，或者要接入线上的后台，就得把 server 部署成 HTTP 服务。</p>
+<h2 id="streamable-http-">Streamable HTTP 是什么</h2>
+<p>客户端把每个 JSON-RPC 请求用 HTTP POST 发到同一个地址（惯例是 <code>/mcp</code>）。服务端可以用两种方式回复：</p>
+<ul>
+<li>一个普通的 <code>application/json</code> 响应</li>
+<li>一个 <code>text/event-stream</code> 流（SSE），用于在最终结果之前推送进度通知</li>
+</ul>
+<p>对于&quot;调用后台、返回结果&quot;这类工具，JSON 响应就够了，也更容易调试。</p>
+<h2 id="heading">有状态还是无状态</h2>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>有状态</th>
+<th>无状态</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>会话</td>
+<td>握手后服务端分配 <code>Mcp-Session-Id</code>，后续请求都带上它</td>
+<td>没有会话，每个请求独立</td>
+</tr>
+<tr>
+<td>多副本部署</td>
+<td>同一会话的请求必须路由到同一个副本（会话粘滞），或者共享会话存储</td>
+<td>任何副本都能处理任何请求</td>
+</tr>
+<tr>
+<td>服务端主动向客户端发请求</td>
+<td>可以</td>
+<td>不可以</td>
+</tr>
+<tr>
+<td>协议版本</td>
+<td><code>2025-11-25</code> 及更早的默认方式</td>
+<td><code>2026-07-28</code> 的唯一方式</td>
+</tr>
+</tbody>
+</table>
+<p><strong>结论：新项目直接用无状态。</strong> 它符合协议的发展方向，在 Kubernetes 这类环境里可以随意扩缩容，负载均衡器不需要任何特殊配置。代价是不能用&quot;服务端主动问客户端&quot;的那些功能，而工具型 server 用不到它们。</p>
+<p>在 Go SDK 里，<code>2026-07-28</code> 版本的请求<strong>只有</strong>在 <code>Stateless: true</code> 时才会被接受。</p>
+<h2 id="heading-1">代码</h2>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">mcpHandler</span> <span class="o">:=</span> <span class="nx">mcp</span><span class="p">.</span><span class="nf">NewStreamableHTTPHandler</span><span class="p">(</span>
+</span></span><span class="line"><span class="cl">	<span class="kd">func</span><span class="p">(</span><span class="o">*</span><span class="nx">http</span><span class="p">.</span><span class="nx">Request</span><span class="p">)</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Server</span> <span class="p">{</span> <span class="k">return</span> <span class="nx">server</span> <span class="p">},</span>
+</span></span><span class="line"><span class="cl">	<span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">StreamableHTTPOptions</span><span class="p">{</span><span class="nx">Stateless</span><span class="p">:</span> <span class="kc">true</span><span class="p">,</span> <span class="nx">JSONResponse</span><span class="p">:</span> <span class="kc">true</span><span class="p">,</span> <span class="nx">MaxRequestBodyBytes</span><span class="p">:</span> <span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">20</span><span class="p">},</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nx">mux</span> <span class="o">:=</span> <span class="nx">http</span><span class="p">.</span><span class="nf">NewServeMux</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl"><span class="nx">mux</span><span class="p">.</span><span class="nf">Handle</span><span class="p">(</span><span class="s">&#34;/mcp&#34;</span><span class="p">,</span> <span class="nx">mcpHandler</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nx">mux</span><span class="p">.</span><span class="nf">HandleFunc</span><span class="p">(</span><span class="s">&#34;/healthz&#34;</span><span class="p">,</span> <span class="kd">func</span><span class="p">(</span><span class="nx">w</span> <span class="nx">http</span><span class="p">.</span><span class="nx">ResponseWriter</span><span class="p">,</span> <span class="nx">_</span> <span class="o">*</span><span class="nx">http</span><span class="p">.</span><span class="nx">Request</span><span class="p">)</span> <span class="p">{</span> <span class="nx">w</span><span class="p">.</span><span class="nf">WriteHeader</span><span class="p">(</span><span class="nx">http</span><span class="p">.</span><span class="nx">StatusOK</span><span class="p">)</span> <span class="p">})</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="nx">srv</span> <span class="o">:=</span> <span class="o">&amp;</span><span class="nx">http</span><span class="p">.</span><span class="nx">Server</span><span class="p">{</span><span class="nx">Addr</span><span class="p">:</span> <span class="o">*</span><span class="nx">addr</span><span class="p">,</span> <span class="nx">Handler</span><span class="p">:</span> <span class="nx">mux</span><span class="p">,</span> <span class="nx">ReadHeaderTimeout</span><span class="p">:</span> <span class="mi">10</span> <span class="o">*</span> <span class="nx">time</span><span class="p">.</span><span class="nx">Second</span><span class="p">}</span>
+</span></span></code></pre><ul>
+<li><strong><code>NewStreamableHTTPHandler</code></strong> 返回一个标准的 <code>http.Handler</code>，可以和任何路由、中间件组合。第一个参数是&quot;为这个请求选哪个 server&quot;的函数，一般直接返回同一个</li>
+<li><strong><code>Stateless: true</code></strong>：无状态模式</li>
+<li><strong><code>JSONResponse: true</code></strong>：用 JSON 而不是 SSE 回复</li>
+<li><strong><code>MaxRequestBodyBytes</code></strong>：限制请求体大小，超过则返回 413。对外暴露的服务必须设置</li>
+<li><strong><code>/healthz</code></strong>：给负载均衡器和 Kubernetes 探针用。它不走 MCP，也不需要鉴权</li>
+</ul>
+<p>SDK 默认开启了 DNS 重绑定防护：从本机地址进来、但 <code>Host</code> 头不是本机的请求会被拒绝。不要关掉它。</p>
+<h2 id="heading-2">优雅退出</h2>
+<p>发版时，正在执行的工具调用应该跑完，而不是被直接切断：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">ctx</span><span class="p">,</span> <span class="nx">stop</span> <span class="o">:=</span> <span class="nx">signal</span><span class="p">.</span><span class="nf">NotifyContext</span><span class="p">(</span><span class="nx">context</span><span class="p">.</span><span class="nf">Background</span><span class="p">(),</span> <span class="nx">os</span><span class="p">.</span><span class="nx">Interrupt</span><span class="p">,</span> <span class="nx">syscall</span><span class="p">.</span><span class="nx">SIGTERM</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="k">defer</span> <span class="nf">stop</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">go</span> <span class="kd">func</span><span class="p">()</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="o">&lt;-</span><span class="nx">ctx</span><span class="p">.</span><span class="nf">Done</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">shutdown</span><span class="p">,</span> <span class="nx">cancel</span> <span class="o">:=</span> <span class="nx">context</span><span class="p">.</span><span class="nf">WithTimeout</span><span class="p">(</span><span class="nx">context</span><span class="p">.</span><span class="nf">Background</span><span class="p">(),</span> <span class="mi">15</span><span class="o">*</span><span class="nx">time</span><span class="p">.</span><span class="nx">Second</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">defer</span> <span class="nf">cancel</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">srv</span><span class="p">.</span><span class="nf">Shutdown</span><span class="p">(</span><span class="nx">shutdown</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}()</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">srv</span><span class="p">.</span><span class="nf">ListenAndServe</span><span class="p">();</span> <span class="p">!</span><span class="nx">errors</span><span class="p">.</span><span class="nf">Is</span><span class="p">(</span><span class="nx">err</span><span class="p">,</span> <span class="nx">http</span><span class="p">.</span><span class="nx">ErrServerClosed</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">log</span><span class="p">.</span><span class="nf">Error</span><span class="p">(</span><span class="s">&#34;server stopped&#34;</span><span class="p">,</span> <span class="s">&#34;err&#34;</span><span class="p">,</span> <span class="nx">err</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p><code>srv.Shutdown</code> 会停止接收新连接，并等待进行中的请求结束，最多等 15 秒。</p>
+<h2 id="heading-3">同一个二进制支持两种传输</h2>
+<p>开发时用 stdio 更方便，所以保留它，用一个命令行参数切换：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">addr</span> <span class="o">:=</span> <span class="nx">flag</span><span class="p">.</span><span class="nf">String</span><span class="p">(</span><span class="s">&#34;http&#34;</span><span class="p">,</span> <span class="s">&#34;&#34;</span><span class="p">,</span> <span class="s">&#34;listen address for Streamable HTTP, e.g. :8080; empty means stdio&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nx">flag</span><span class="p">.</span><span class="nf">Parse</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="o">*</span><span class="nx">addr</span> <span class="o">==</span> <span class="s">&#34;&#34;</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">server</span><span class="p">.</span><span class="nf">Run</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">StdioTransport</span><span class="p">{})</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl"><span class="c1">// ... HTTP setup as above
+</span></span></span></code></pre><p>工具的代码完全不用改，这正是把传输和业务分开的好处。</p>
+<h2 id="-curl-">用 curl 验证</h2>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">go build -o bin/notes ./cmd/notes
+</span></span><span class="line"><span class="cl">./bin/notes -http 127.0.0.1:8080
+</span></span></code></pre><p>另开一个终端：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">curl -s http://127.0.0.1:8080/mcp <span class="se">\
+</span></span></span><span class="line"><span class="cl"><span class="se"></span>  -H <span class="s1">&#39;Content-Type: application/json&#39;</span> <span class="se">\
+</span></span></span><span class="line"><span class="cl"><span class="se"></span>  -H <span class="s1">&#39;Accept: application/json, text/event-stream&#39;</span> <span class="se">\
+</span></span></span><span class="line"><span class="cl"><span class="se"></span>  -d <span class="s1">&#39;{&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;id&#34;:1,&#34;method&#34;:&#34;tools/call&#34;,&#34;params&#34;:{&#34;name&#34;:&#34;list_notes&#34;,&#34;arguments&#34;:{}}}&#39;</span>
+</span></span></code></pre><p>无状态模式下不需要先握手，直接调用工具就行。（此时还没加鉴权，<code>list_notes</code> 会因为不知道调用者是谁而返回错误，这是预期行为，下一课解决。）</p>
+<p><code>Accept</code> 头必须同时包含 <code>application/json</code> 和 <code>text/event-stream</code>，这是协议的要求。</p>
+<h2 id="heading-4">容器化</h2>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="k">FROM</span><span class="s"> golang:1.24 AS build</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">WORKDIR</span><span class="s"> /src</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">COPY</span> go.mod go.sum ./<span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">RUN</span> go mod download<span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">COPY</span> . .<span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">RUN</span> <span class="nv">CGO_ENABLED</span><span class="o">=</span><span class="m">0</span> go build -o /notes ./cmd/notes<span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">FROM</span><span class="s"> gcr.io/distroless/static-debian12:nonroot</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">COPY</span> --from<span class="o">=</span>build /notes /notes<span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">EXPOSE</span><span class="s"> 8080</span><span class="err">
+</span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">ENTRYPOINT</span> <span class="p">[</span><span class="s2">&#34;/notes&#34;</span><span class="p">,</span> <span class="s2">&#34;-http&#34;</span><span class="p">,</span> <span class="s2">&#34;:8080&#34;</span><span class="p">]</span><span class="err">
+</span></span></span></code></pre><p>部署时的注意事项：</p>
+<ul>
+<li><strong>必须走 HTTPS</strong>。TLS 通常由前面的负载均衡器或网关终止</li>
+<li>探针指向 <code>/healthz</code></li>
+<li>容器的终止宽限期要大于代码里的 15 秒</li>
+<li>日志写标准错误，用结构化格式（<code>slog.NewJSONHandler</code>）</li>
+</ul>
+<h2 id="-claude-code">接入 Claude Code</h2>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">claude mcp add --transport http notes https://你的域名/mcp
+</span></span></code></pre><h2 id="heading-5">练习</h2>
+<ol>
+<li>本地启动两个实例（不同端口），交替向它们发请求，确认无状态模式下结果一致</li>
+<li>发一个超过 1 MB 的请求体，确认返回 413</li>
+<li>在一个工具里 <code>time.Sleep(5 * time.Second)</code>，调用期间给进程发 SIGTERM，确认调用正常返回</li>
+</ol>
+<h2 id="heading-6">检查问题</h2>
+<ol>
+<li>为什么无状态模式适合多副本部署？</li>
+<li>无状态模式放弃了什么能力？你的工具需要它吗？</li>
+<li><code>/healthz</code> 为什么不放在鉴权后面？</li>
+</ol>
+
+</article>
+<nav class="pager">
+  <a class="prev" href="03-backend.html"><span>上一篇</span>第 3 课：对接业务后台</a>
+  <a class="next" href="05-auth-audit.html"><span>下一篇</span>第 5 课：鉴权、身份与审计</a>
+</nav>
+</main>
+</div>
+
+</body>
+</html>
