@@ -289,3 +289,66 @@ article h2, article h3, article h4 { scroll-margin-top: 1.5rem; }
   }
   .toc-inline { display: none; }
 }
+
+/* ---------- 折叠的名词解释 ---------- */
+:root {
+  --note-bar: #bf8700;
+  --note-bg: #fff8e5;
+  --note-badge-fg: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --note-bar: #d29922;
+    --note-bg: #1f1b10;
+    --note-badge-fg: #0d1117;
+  }
+}
+details.note {
+  margin: 0 0 1.25rem;
+  border-left: 4px solid var(--note-bar);
+  border-radius: 0 6px 6px 0;
+  background: var(--note-bg);
+  min-width: 0;
+}
+details.note > summary {
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.55rem 0.9rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+details.note > summary::-webkit-details-marker { display: none; }
+details.note > summary::before {
+  content: "注";
+  flex: none;
+  width: 1.4rem;
+  height: 1.4rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--note-bar);
+  color: var(--note-badge-fg);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+details.note > summary::after {
+  content: "";
+  flex: none;
+  margin-left: auto;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg);
+  transition: transform 0.15s;
+}
+details.note[open] > summary::after { transform: rotate(45deg); }
+details.note[open] > summary { border-bottom: 1px dashed var(--border); }
+details.note > :not(summary) { margin-left: 0.9rem; margin-right: 0.9rem; }
+details.note > summary + * { margin-top: 0.8rem; }
+details.note > :last-child { margin-bottom: 0.9rem; }
+details.note pre { overflow-x: auto; }
