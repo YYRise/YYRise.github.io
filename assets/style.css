@@ -224,3 +224,5 @@ article th { background: var(--soft); font-weight: 600; }
   article h2 { font-size: 1.3rem; }
   .pager { flex-direction: column; }
 }
+
+.foot { text-align: center; font-size: 0.875rem; color: var(--muted); padding: 2rem 0 3rem; }

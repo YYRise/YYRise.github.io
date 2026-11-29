@@ -190,6 +190,7 @@ const layout = `<!doctype html>
 </nav>{{end}}
 </main>
 </div>
+<footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
 {{if .Mermaid}}<script type="module">
 import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;
