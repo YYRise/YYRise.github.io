@@ -100,6 +100,24 @@
 </tr>
 </tbody>
 </table>
+<p>三种方案的结构对比：关键看私钥在签名时是否完整出现，以及链上看到什么。</p>
+<pre class="mermaid">
+flowchart LR
+  subgraph S1[&#34;单私钥 + 加密存储&#34;]
+    K1[&#34;完整私钥&lt;br/&gt;用时解密&#34;] --&gt;|签名| G1[1 个签名]
+  end
+  subgraph S2[&#34;多签&#34;]
+    M1[私钥 1] --&gt; G2[&#34;2 个独立签名&lt;br/&gt;2-of-3&#34;]
+    M2[私钥 2] --&gt; G2
+  end
+  subgraph S3[&#34;MPC / TSS&#34;]
+    P1[分片 1] --&gt; G3[&#34;多方协作&lt;br/&gt;算出 1 个普通签名&#34;]
+    P2[分片 2] --&gt; G3
+  end
+  G1 --&gt; C1[&#34;链上：1 个签名&lt;br/&gt;但私钥曾完整出现&#34;]
+  G2 --&gt; C2[&#34;链上：合约验证多个签名&lt;br/&gt;暴露治理结构&#34;]
+  G3 --&gt; C3[&#34;链上：1 个普通签名&lt;br/&gt;私钥从未完整出现&#34;]
+</pre>
 <p><strong>MPC 钱包的核心优势</strong>：在链上看它就是一个普通地址、一个普通签名，所以<strong>所有链通用</strong>（BTC、EVM、Tron、Solana 都行），而且完整的私钥在任何时刻、任何地点都不存在。</p>
 <blockquote>
 <p><strong>一句话记住 MPC 钱包</strong>：私钥从来没有完整存在过，签名却能正常产生。</p>
@@ -143,6 +161,14 @@ flowchart BT
 <li>正向：已知 x 算 P，很快</li>
 <li>反向：已知 P 求 x，就是&quot;离散对数问题&quot;，以目前的算力不可行</li>
 </ul>
+<p>私钥、公钥、地址是单向的链条：顺着走很容易，反着走几乎不可能。</p>
+<pre class="mermaid">
+flowchart LR
+  X[&#34;私钥 x&lt;br/&gt;一个 256 位的数&#34;] --&gt;|&#34;P = x·G，很快&#34;| P[&#34;公钥 P&#34;]
+  P --&gt;|&#34;哈希等运算，很快&#34;| A[地址]
+  P -.-&gt;|&#34;反推 x：离散对数，不可行&#34;| X
+  A -.-&gt;|&#34;反推公钥：不可行&#34;| P
+</pre>
 <p>两条常用曲线：</p>
 <table>
 <thead>
@@ -199,6 +225,19 @@ x = (s1·k - m1) / r
 <li>任何人只拿到其中一两块，都推不出 17（剩下那块可以是任意数）</li>
 <li>结合椭圆曲线的线性性质：<code>x·G = x1·G + x2·G + x3·G</code>。<strong>每人公开自己那块乘以 G 的结果，加起来就是总公钥，而私钥 17 从未出现过</strong></li>
 </ul>
+<p>用图把&quot;私钥从未出现&quot;画出来：每方只公开自己那块乘以 G 的结果，加起来就是公钥。</p>
+<pre class="mermaid">
+flowchart LR
+  A[&#34;A 持有 x1 = 3&#34;] --&gt;|乘 G| PA[&#34;x1·G&#34;]
+  B[&#34;B 持有 x2 = 5&#34;] --&gt;|乘 G| PB[&#34;x2·G&#34;]
+  C[&#34;C 持有 x3 = 9&#34;] --&gt;|乘 G| PC[&#34;x3·G&#34;]
+  PA --&gt; S[点相加]
+  PB --&gt; S
+  PC --&gt; S
+  S --&gt; X[&#34;公钥 X = 17·G&#34;]
+  N[&#34;私钥 17 从未出现在任何一台机器上&#34;]
+  S ~~~ N
+</pre>
 <p>缺点：这是 n-of-n，丢一块就全完了。所以需要下面的 Shamir。</p>
 <h3 id="35-shamir-l3">3.5 Shamir 秘密共享（L3，最核心的概念之一）</h3>
 <p><strong>比喻</strong>：<strong>两点确定一条直线</strong>。把秘密藏在直线和 y 轴的交点（截距）上，给每个人发直线上的一个点。任意两个人凑在一起就能画出直线、找到截距；只有一个点的人，过这个点能画无数条直线，什么也推不出。</p>
@@ -248,14 +287,38 @@ x = (s1·k - m1) / r
 <li>其他系数（斜率 7）都是随机数，只用来&quot;掩护&quot;秘密</li>
 <li>分片发的是 x = 1、2、3 处的点，<strong>绝对不能发 x = 0 处的点</strong>，否则等于直接交出秘密</li>
 </ul>
-<pre><code> y
- │        ● C(3,63)
- │      ● B(2,56)
- │    ● A(1,49)
- │  ╱
- ★(0,42) ← 秘密在这里
- └──────────────── x
-</code></pre>
+<figure class="diagram">
+<svg viewBox="0 0 480 300" width="100%" style="max-width:480px" role="img" aria-label="直线 y = 42 + 7x，经过点 A(1,49)、B(2,56)、C(3,63)，与 y 轴交于 (0,42)，该交点就是秘密">
+<line class="d-axis" x1="70" y1="250" x2="440" y2="250"/>
+<line class="d-axis" x1="70" y1="250" x2="70" y2="20"/>
+<text class="d-text" x="445" y="255">x</text>
+<text class="d-text" x="66" y="14">y</text>
+<line class="d-axis" x1="170" y1="250" x2="170" y2="255"/>
+<text class="d-text d-mid" x="170" y="270">1</text>
+<line class="d-axis" x1="270" y1="250" x2="270" y2="255"/>
+<text class="d-text d-mid" x="270" y="270">2</text>
+<line class="d-axis" x1="370" y1="250" x2="370" y2="255"/>
+<text class="d-text d-mid" x="370" y="270">3</text>
+<text class="d-text d-mid" x="70" y="270">0</text>
+<line class="d-grid" x1="70" y1="157.6" x2="370" y2="157.6"/>
+<line class="d-grid" x1="70" y1="142.2" x2="370" y2="142.2"/>
+<line class="d-grid" x1="70" y1="126.79999999999998" x2="370" y2="126.79999999999998"/>
+<line class="d-grid" x1="70" y1="111.39999999999998" x2="370" y2="111.39999999999998"/>
+<line class="d-line" x1="70" y1="157.6" x2="420.0" y2="103.69999999999999"/>
+<circle class="d-pt" cx="170" cy="142.2" r="5"/>
+<text class="d-text d-mid" x="182" y="128.2">A(1,49)</text>
+<circle class="d-pt" cx="270" cy="126.79999999999998" r="5"/>
+<text class="d-text d-mid" x="282" y="112.79999999999998">B(2,56)</text>
+<circle class="d-pt" cx="370" cy="111.39999999999998" r="5"/>
+<text class="d-text d-mid" x="382" y="97.39999999999998">C(3,63)</text>
+<circle class="d-secret" cx="70" cy="157.6" r="7"/>
+<text class="d-text d-bold" x="56" y="162.6" text-anchor="end">42</text>
+<text class="d-text d-bold d-accent" x="88" y="189.6">秘密 f(0) = 42</text>
+<line class="d-ptr" x1="90" y1="179.6" x2="77" y2="163.6"/>
+<text class="d-text" x="225.0" y="214.51999999999998">f(x) = 42 + 7x</text>
+</svg>
+<figcaption>直线 f(x) = 42 + 7x：秘密是它与 y 轴的交点，分片是 x = 1、2、3 处的点。</figcaption>
+</figure>
 <p>所以&quot;恢复秘密&quot;就是：用手里的点还原出这条直线，再看它在 x = 0 处的值。</p>
 <h4 id="352-">3.5.2 拉格朗日插值：&quot;开关多项式&quot;</h4>
 <p>已知 A(1, 49) 和 B(2, 56)。先造两个辅助函数，<strong>每个只在自己的点上&quot;亮灯&quot;（等于 1），在别人的点上&quot;熄灭&quot;（等于 0）</strong>：</p>
@@ -314,6 +377,36 @@ f(0) = 49×50 + 63×48 ≡ 25 + 17 = 42 (mod 97) ✓
 <p>这正是上面 Go 代码里 <code>ModInverse</code> 那一行在做的事。</p>
 <h4 id="354-">3.5.4 为什么少于门限个点不行</h4>
 <p>只有一个点 A(1, 49) 时，经过它的直线有无数条：<code>42 + 7x</code>（秘密 42）、<code>0 + 49x</code>（秘密 0）、<code>96 + 50x mod 97</code>（秘密 96）……<strong>每个可能的秘密都对应一条经过 A 的直线，而且可能性完全相等</strong>，所以单个分片泄露不了秘密的任何信息。这叫&quot;信息论安全&quot;，和攻击者算力多大无关。</p>
+<figure class="diagram">
+<svg viewBox="0 0 480 300" width="100%" style="max-width:480px" role="img" aria-label="过点 A(1,49) 可以画出无数条直线，每条直线与 y 轴的交点都不同，所以只拿到一个分片无法确定秘密">
+<line class="d-axis" x1="70" y1="250" x2="400" y2="250"/>
+<line class="d-axis" x1="70" y1="250" x2="70" y2="20"/>
+<text class="d-text" x="405" y="255">x</text>
+<text class="d-text" x="66" y="14">y</text>
+<line class="d-axis" x1="220" y1="250" x2="220" y2="255"/>
+<text class="d-text d-mid" x="220" y="270">1</text>
+<line class="d-axis" x1="370" y1="250" x2="370" y2="255"/>
+<text class="d-text d-mid" x="370" y="270">2</text>
+<text class="d-text d-mid" x="70" y="270">0</text>
+<line class="d-line2" x1="70" y1="250.0" x2="370.0" y2="54.0"/>
+<circle class="d-secret2" cx="70" cy="250.0" r="5"/>
+<text class="d-text" x="60" y="254.0" text-anchor="end">0</text>
+<line class="d-line2" x1="70" y1="210.0" x2="370.0" y2="94.0"/>
+<circle class="d-secret2" cx="70" cy="210.0" r="5"/>
+<text class="d-text" x="60" y="214.0" text-anchor="end">20</text>
+<line class="d-line" x1="70" y1="166.0" x2="370.0" y2="138.0"/>
+<circle class="d-secret2" cx="70" cy="166.0" r="5"/>
+<text class="d-text" x="60" y="170.0" text-anchor="end">42</text>
+<line class="d-line2" x1="70" y1="110.0" x2="370.0" y2="194.0"/>
+<circle class="d-secret2" cx="70" cy="110.0" r="5"/>
+<text class="d-text" x="60" y="114.0" text-anchor="end">70</text>
+<circle class="d-pt" cx="220" cy="152.0" r="6"/>
+<text class="d-text d-bold" x="232" y="142.0">A(1,49)</text>
+<text class="d-text" x="85" y="50.0">每条线对应一个可能的秘密</text>
+<text class="d-text" x="85" y="68.0">（y 轴上的交点）</text>
+</svg>
+<figcaption>只知道一个点 A 时，过它的直线有无数条，每条的截距（秘密）都不同，且可能性相等。示意图画在普通坐标上，实际运算在模 97 的世界里。</figcaption>
+</figure>
 <h4 id="355--mpc-">3.5.5 和 MPC 签名的关系（重点）</h4>
 <p>把恢复公式换个角度看：<code>秘密 = λ_A·y_A + λ_B·y_B</code>。</p>
 <p>也就是说，<strong>每一方把自己的分片乘上自己的拉格朗日系数，结果相加就等于秘密</strong>。MPC 签名里没人真的去做这个加法：每一方只在本地算出 <code>w_i = λ_i · x_i</code>，这样 Shamir 分片就<strong>转换成了加法分片</strong>（<code>x = w_A + w_B</code>，见 3.4 节），后续签名都在加法分片上进行，私钥始终没有被拼出来。</p>
@@ -328,6 +421,15 @@ f(0) = 49×50 + 63×48 ≡ 25 + 17 = 42 (mod 97) ✓
 <pre><code>y_i · G  ==  42·G + i · (7·G)
 </code></pre>
 <p>等式成立就说明分片是真的，而公开的这些值不会泄露 42 和 7（因为椭圆曲线不可逆）。</p>
+<p>Feldman VSS 的验证关系：承诺公开给大家，分片私下发给个人，个人用公开的承诺检查自己的分片。</p>
+<pre class="mermaid">
+flowchart LR
+  D[&#34;发牌员&lt;br/&gt;多项式 42 + 7x&#34;] --&gt;|&#34;公开：C0 = 42·G，C1 = 7·G&#34;| V
+  D --&gt;|&#34;私发：分片 (i, y_i)&#34;| V[&#34;参与方 i&#34;]
+  V --&gt; E{&#34;y_i·G 等于 C0 + i·C1 吗&#34;}
+  E --&gt;|相等| OK[&#34;分片是真的&#34;]
+  E --&gt;|不等| BAD[&#34;发现发了假分片&#34;]
+</pre>
 <h3 id="37-dkgl4mpc-">3.7 DKG：分布式密钥生成（L4，MPC 钱包的灵魂）</h3>
 <p><strong>比喻</strong>：三个人各自往同一个碗里倒一勺自己的秘制调料。最后碗里汤的味道（公钥）大家都尝得到，但<strong>没有任何人知道完整配方</strong>（私钥），每个人只知道自己倒的那一勺。</p>
 <p><strong>流程（简化）</strong>：</p>
@@ -363,8 +465,32 @@ sequenceDiagram
 因为 <code>s = k + e·x</code> 是线性的，每人用自己的 nonce 分片和私钥分片算出 <code>s_i = k_i + e·x_i</code>，加起来就是完整的 s。</p>
 <p><strong>ECDSA：困难</strong>
 <code>s = k⁻¹(m + r·x)</code> 里有&quot;秘密 × 秘密&quot;。A 持有 a，B 持有 b，要算 a × b，又不能暴露 a 或 b，怎么办？</p>
+<p>下图对比两种签名做成门限版本的难度差异：</p>
+<pre class="mermaid">
+flowchart LR
+  subgraph ED[&#34;EdDSA / Schnorr&#34;]
+    direction LR
+    E1[&#34;s = k + e·x&lt;br/&gt;只有加法&#34;] --&gt; E2[&#34;各方本地算 s_i&lt;br/&gt;加起来就是 s&#34;] --&gt; E3[&#34;简单&lt;br/&gt;FROST 两轮&#34;]
+  end
+  subgraph EC[&#34;ECDSA&#34;]
+    direction LR
+    C1[&#34;s = k⁻¹(m + r·x)&lt;br/&gt;秘密乘秘密&#34;] --&gt; C2[&#34;MtA + Paillier&lt;br/&gt;大量零知识证明&lt;br/&gt;还要 preParams&#34;] --&gt; C3[&#34;困难&lt;br/&gt;tss-lib 签名 9 轮&#34;]
+  end
+</pre>
 <p>需要 <strong>MtA</strong>（Multiplicative-to-Additive，乘法转加法）子协议：把 <code>a × b</code> 变成 <code>α + β</code>，A 只知道 α，B 只知道 β。它依赖 <strong>Paillier 同态加密</strong>。</p>
 <p><strong>Paillier 同态加密的比喻</strong>：一个<strong>带手套孔的密封箱</strong>。A 把自己的数锁进箱子交给 B，B 可以隔着手套在箱子里对这个数做加法和&quot;乘以常数&quot;，但看不见箱子里的数。最后箱子还给 A 解密，A 看到的只是一个被 B 的随机数掩盖过的结果。</p>
+<p>MtA 的消息流：A 把数装进&quot;箱子&quot;交给 B，B 隔着手套孔加工，A 解开后只拿到被随机数掩盖的结果。</p>
+<pre class="mermaid">
+sequenceDiagram
+  participant A as A（持有 a）
+  participant B as B（持有 b）
+  A-&gt;&gt;A: 用自己的 Paillier 公钥加密 a，得到 E(a)
+  A-&gt;&gt;B: E(a) + 零知识证明（密文合法）
+  B-&gt;&gt;B: 手套孔里操作：乘以 b，再加上随机数 -β
+  B-&gt;&gt;A: E(a·b - β) + 零知识证明
+  A-&gt;&gt;A: 解密，得到 α = a·b - β
+  Note over A,B: α + β = a·b，A 只知道 α，B 只知道 β，谁也不知道 a·b
+</pre>
 <p>这就是为什么：</p>
 <ul>
 <li>门限 ECDSA 协议轮数多（tss-lib 的 ECDSA 签名有 9 轮）</li>
@@ -386,6 +512,23 @@ sequenceDiagram
 <li>主动刷新：定期更换分片，让攻击者偷到的旧分片失效</li>
 </ul>
 <p>前提：旧分片持有者在 reshare 后必须<strong>真正删除</strong>旧分片，否则攻击者把多个旧分片凑齐，仍然可能还原出私钥。</p>
+<p>Reshare 的前后对比：委员会换了，门限也可以变，但公钥和地址不变。</p>
+<pre class="mermaid">
+flowchart LR
+  subgraph OLD[&#34;旧委员会（例如 2-of-3）&#34;]
+    O1[旧分片 A]
+    O2[旧分片 B]
+    O3[旧分片 C]
+  end
+  subgraph NEW[&#34;新委员会（例如 3-of-5）&#34;]
+    N1[新分片 1]
+    N2[新分片 2]
+    N3[&#34;新分片 3 ...&#34;]
+  end
+  OLD ==&gt;|&#34;Reshare 协议&lt;br/&gt;私钥不会被拼出来&#34;| NEW
+  OLD -.-&gt; DEL[&#34;旧分片必须删除作废&#34;]
+  NEW --- PK[&#34;公钥和地址不变&lt;br/&gt;链上的钱不用挪&#34;]
+</pre>
 <blockquote>
 <p>实际产品里，成员变动、改权限这类操作，底层通常就是一次 reshare。</p>
 </blockquote>
@@ -396,6 +539,22 @@ sequenceDiagram
 <li>因为是加法，每个分片持有者给自己的分片也加上（按份额调整后的）δ，就能直接签子钱包的交易，<strong>无需重新 DKG</strong></li>
 <li>硬化派生需要完整私钥，所以在 MPC 里通常不用</li>
 </ul>
+<p>先看公钥这一侧：一个主公钥，加上不同的编号对应的偏移量，得到任意多个子钱包的地址。</p>
+<pre class="mermaid">
+flowchart TD
+  M[&#34;主公钥 X&lt;br/&gt;对应一个 MPC 钱包&#34;] --&gt;|&#34;+ δ1·G（编号 1）&#34;| C1[&#34;子公钥 1&#34;] --&gt; A1[&#34;地址 1&#34;]
+  M --&gt;|&#34;+ δ2·G（编号 2）&#34;| C2[&#34;子公钥 2&#34;] --&gt; A2[&#34;地址 2&#34;]
+  M --&gt;|&#34;+ δ3·G（编号 3）&#34;| C3[&#34;子公钥 3&#34;] --&gt; A3[&#34;地址 3&#34;]
+</pre>
+<p>再看分片这一侧：每一方只在本地给自己的分片加上偏移量，就能直接签子钱包的交易，不用重新 DKG。</p>
+<pre class="mermaid">
+flowchart LR
+  A[&#34;A 的分片 x_A&#34;] --&gt;|&#34;+ 按份额调整后的 δ&#34;| A2[&#34;子分片 x_A&#39;&#34;]
+  B[&#34;B 的分片 x_B&#34;] --&gt;|&#34;+ 按份额调整后的 δ&#34;| B2[&#34;子分片 x_B&#39;&#34;]
+  A2 --&gt; SIG[&#34;多方协作签名&#34;]
+  B2 --&gt; SIG
+  SIG --&gt; V[&#34;对应子公钥&lt;br/&gt;主公钥 + δ·G&#34;]
+</pre>
 <blockquote>
 <p>实际产品里常见的做法：一组主公钥对应一个 MPC 钱包，下面用 HD 派生出任意多个子地址；tss-lib 的 <code>crypto/ckd</code> 包提供了由主公钥推导子公钥的功能，签名时则用派生后的分片完成。</p>
 </blockquote>
@@ -431,6 +590,15 @@ sequenceDiagram
 </tr>
 </tbody>
 </table>
+<p>下图是消息中继的拓扑：手机和云端节点不直连，都通过协调服务器转发消息。</p>
+<pre class="mermaid">
+flowchart TB
+  P[&#34;手机 App&lt;br/&gt;分片 0&#34;] &lt;--&gt; R
+  R[&#34;协调服务器&lt;br/&gt;任务表 · 消息转发 · 超时清理&#34;]
+  R &lt;--&gt; C1[&#34;云端节点 1&lt;br/&gt;分片 1&#34;]
+  R &lt;--&gt; C2[&#34;云端节点 2&lt;br/&gt;分片 2&#34;]
+  R -.- N[&#34;点对点消息端到端加密&lt;br/&gt;服务器只转发密文&#34;]
+</pre>
 <blockquote>
 <p>实际产品里，这个“协调者”通常是一个独立的服务，负责任务表、消息转发和超时清理。</p>
 </blockquote>

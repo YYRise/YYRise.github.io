@@ -31,6 +31,19 @@ type Backend interface {
 - **每个方法都带 `owner`**。调用者身份由 MCP 层确认后显式传入，后台据此过滤数据。不存在"不带身份的查询"
 - **接口里没有 `DeleteNote` 和 `PublishNote`**。MCP 层根本拿不到这两个能力，也就不可能被诱导去调用。第 6 课会展开讲
 
+下图是适配层的结构：工具处理函数只能通过 `Backend` 接口接触后台，接口里没有的能力，MCP 层就根本用不了。
+
+```mermaid
+flowchart LR
+  subgraph MCP["MCP 层（薄适配）"]
+    T["工具处理函数<br/>list_notes · get_note<br/>create_note_draft<br/>request_note_deletion"] --> I{{"Backend 接口<br/>只有 4 个方法"}}
+  end
+  I --> Mem["Memory<br/>内存实现：测试和本地"]
+  I --> Ht["HTTPBackend<br/>真实实现"]
+  Ht --> BE[业务后台]
+  I -.-|"接口里没有"| X["DeleteNote · PublishNote<br/>后台有的高风险能力，MCP 层拿不到"]
+```
+
 处理函数通过一个小 struct 拿到后台：
 
 ```go

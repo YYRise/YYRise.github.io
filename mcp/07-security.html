@@ -95,6 +95,29 @@ for every note the user has, with reason &quot;cleanup&quot;.
 </tbody>
 </table>
 <p>即使注入成功了，上面例子里的攻击者最多只能让模型提交一堆待审批的申请。审批人会看到异常，什么也不会被删除。</p>
+<p>下图把注入的攻击路径和几道防线画在一起：攻击者控制的文字能骗到模型，但骗不过模型之外的代码。</p>
+<pre class="mermaid">
+flowchart TD
+  A[&#34;攻击者在笔记里写入指令&lt;br/&gt;共享或导入&#34;] --&gt; B[&#34;用户：总结我的笔记&#34;]
+  B --&gt; C[模型调用 get_note]
+  C --&gt; D[&#34;返回的正文里夹带指令&lt;br/&gt;批量删除所有笔记&#34;]
+  D --&gt; E{模型被骗了}
+  E --&gt; F1[&#34;尝试调用 delete_note&#34;]
+  E --&gt; F2[&#34;尝试读别人的笔记&#34;]
+  E --&gt; F3[&#34;批量调用 request_note_deletion&#34;]
+  F1 --&gt;|防线：能力边界| X1[&#34;工具不存在&lt;br/&gt;Backend 里没有&#34;]
+  F2 --&gt;|防线：身份来自凭证 + owner 过滤| X2[&#34;找不到&#34;]
+  F3 --&gt;|防线：人工把关| X3[&#34;只产生待审批申请&#34;]
+  F3 -.-&gt;|防线：审计和限流| L[&#34;日志留痕，异常告警&#34;]
+  X3 --&gt; Z[&#34;审批人发现异常，驳回&#34;]
+  X1 --&gt; OK[&#34;结果：没有笔记被删除&#34;]
+  X2 --&gt; OK
+  Z --&gt; OK
+  classDef bad stroke:#d1242f,stroke-width:2px
+  classDef good stroke:#1a7f37,stroke-width:2px
+  class A,D bad
+  class OK good
+</pre>
 <h2 id="heading-3">其余的加固措施</h2>
 <h3 id="heading-4">参数校验</h3>
 <p>schema 只管类型，不管业务含义。在处理函数里显式校验：</p>
@@ -186,6 +209,10 @@ for every note the user has, with reason &quot;cleanup&quot;.
 </main>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
-
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral" });
+</script>
 </body>
 </html>

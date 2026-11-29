@@ -10,6 +10,16 @@
 | 低风险写 | 可以轻松撤销，影响范围小 | 生成**草稿**，由人确认后生效 | `create_note_draft` |
 | 高风险写 | 难以撤销，或影响范围大 | 只能提交**申请**，由人审批并执行 | `request_note_deletion` |
 
+三级风险对应三种处理方式，越往右，AI 能直接做的越少，人把关的环节越靠后端。
+
+```mermaid
+flowchart LR
+  A["只读<br/>list_notes · get_note<br/>AI 直接执行"] -->|风险升高| B["低风险写<br/>create_note_draft<br/>AI 只生成草稿"]
+  B -->|风险升高| C["高风险写<br/>request_note_deletion<br/>AI 只提交申请"]
+  B --> HB["人在应用里确认后才生效"]
+  C --> HC["人在审批界面批准并执行<br/>AI 够不着"]
+```
+
 把自己业务里的每个操作归到这三级里，是设计 MCP server 时最重要的一步。拿不准时归到更高的一级。
 
 这种"人在环路中"（human in the loop）的做法依赖一个前提：**确认和审批发生在 AI 接触不到的地方**，比如你自己的应用界面或管理后台。如果"确认"也是一个 MCP 工具，那它就什么也没拦住。
@@ -116,6 +126,25 @@ func (m *Memory) CreateDraft(_ context.Context, owner, idemKey, title, body stri
 - 重复的键返回**第一次的结果**，而不是报错。调用方并不知道第一次是否成功，它需要的是结果
 - 真实系统里，幂等记录要落库并和业务写入在同一个事务里，还要设置过期时间
 - 幂等最终应该由后台保证。MCP 层只负责把键传过去
+
+下图是超时重试时幂等键的作用：第一次的响应丢了，模型用同一个键重试，拿到的是第一次的结果，不会多出一条草稿。
+
+```mermaid
+sequenceDiagram
+  participant M as 模型
+  participant S as MCP server
+  participant B as 业务后台
+  M->>S: create_note_draft（key = k1）
+  S->>B: CreateDraft（owner, k1）
+  B-->>S: 草稿 n1 已创建
+  S--xM: 响应在网络上超时丢失
+  Note over M: 没收到结果，不知道成没成功
+  M->>S: 重试 create_note_draft（同一个 key = k1）
+  S->>B: CreateDraft（owner, k1）
+  B-->>S: 键已存在，返回第一次的 n1
+  S-->>M: 草稿 n1
+  Note over M,B: 最终只有一条草稿
+```
 
 ## 完整的闭环
 

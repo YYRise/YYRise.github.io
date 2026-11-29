@@ -14,6 +14,25 @@
 | 客户端 | Client | 宿主内部负责连接某一个 server 的组件，一个 client 对一个 server | 宿主帮你管理，通常不用自己写 |
 | 服务端 | Server | 对外提供能力的程序 | **你要写的东西** |
 
+下图是三个角色的连接关系：宿主里有多个 client，每个 client 只连一个 server，server 再去连各自的业务后台。
+
+```mermaid
+flowchart LR
+  U[用户] --> H
+  subgraph H["Host 宿主（含模型）"]
+    direction TB
+    M[模型]
+    C1[Client 1]
+    C2[Client 2]
+    M --- C1
+    M --- C2
+  end
+  C1 <-->|一对一| S1["Server：笔记服务<br/>你要写的"]
+  C2 <-->|一对一| S2["Server：其他服务"]
+  S1 --> B1[业务后台]
+  S2 --> B2[其他系统]
+```
+
 一次工具调用的完整路径：
 
 ```mermaid
@@ -66,6 +85,21 @@ MCP 的消息格式是 JSON-RPC 2.0。一次工具调用在线路上是这样的
 | **stdio** | 宿主把 server 当子进程启动，通过标准输入输出收发消息 | 本地工具、开发调试 |
 | **Streamable HTTP** | server 是一个 HTTP 服务，客户端用 POST 发请求 | 远程部署、多用户 |
 
+两种传输的区别在于 server 在哪里、消息走什么通道：
+
+```mermaid
+flowchart LR
+  subgraph T1["stdio：本地"]
+    direction LR
+    H1[宿主] -->|启动子进程| P1[Server 进程]
+    H1 <-->|标准输入 / 输出| P1
+  end
+  subgraph T2["Streamable HTTP：远程"]
+    direction LR
+    H2[宿主里的 client] <-->|"HTTP POST /mcp"| P2["Server 服务<br/>可多副本部署"]
+  end
+```
+
 先用 stdio 学，第 4 课再换成 HTTP。
 
 ## 协议版本
@@ -76,6 +110,35 @@ MCP 规范用日期做版本号。目前要知道两代：
 - **`2026-07-28`**：取消握手，改成**无状态**模型。每个请求自己带上协议版本和客户端能力（放在 `_meta` 里），客户端可以先调 `server/discover` 了解 server。HTTP 传输还新增了 `Mcp-Method`、`Mcp-Name` 等请求头，让网关不用解析请求体就能做路由和限流
 
 Go SDK v1.7.0 起同时支持这两代，会根据对端自动选择，写工具的代码完全一样。差别主要影响第 4 课的部署方式。
+
+同一次工具调用，在两代协议里的请求流程对比。先看有握手的 `2025-11-25`：
+
+```mermaid
+sequenceDiagram
+  participant C as 客户端
+  participant S as Server
+  C->>S: initialize（协商版本和能力）
+  S-->>C: 确认版本和能力
+  C->>S: notifications/initialized
+  Note over C,S: 握手完成，连接才可用，服务端要记住这个会话
+  C->>S: tools/call
+  S-->>C: result
+```
+
+再看无握手的 `2026-07-28`，每个请求自带版本和能力：
+
+```mermaid
+sequenceDiagram
+  participant C as 客户端
+  participant S as Server
+  opt 可选
+    C->>S: server/discover
+    S-->>C: server 的能力
+  end
+  C->>S: tools/call（_meta 里带协议版本和客户端能力）
+  S-->>C: result
+  Note over C,S: 没有握手，没有会话，任何副本都能处理
+```
 
 ## 动手：hello 工具
 

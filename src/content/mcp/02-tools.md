@@ -47,6 +47,26 @@ SDK 的推导规则：
 
 用 `mcp.AddTool` 注册的工具，**处理函数返回的 `error` 会被 SDK 自动转成 `isError: true` 的结果**，错误信息就是模型看到的文本。参数不符合 schema（比如该传字符串却传了数字）时，SDK 也会返回 `isError: true` 的结果，不会进入你的处理函数。
 
+下图把一次 `tools/call` 可能的几种结局画在一起，看它们分别变成 `isError` 结果还是 JSON-RPC 错误：
+
+```mermaid
+flowchart TD
+  R[收到 tools/call] --> N{工具名存在吗}
+  N -->|否| E1["JSON-RPC error<br/>协议错误"]
+  N -->|是| V{参数符合 schema 吗}
+  V -->|否| E2["正常 result，isError 为 true<br/>不会进入处理函数"]
+  V -->|是| H[运行处理函数]
+  H --> Q{处理函数返回 error 吗}
+  Q -->|是| E3["正常 result，isError 为 true<br/>错误信息就是模型看到的文本"]
+  Q -->|否| OK["正常 result<br/>structuredContent + content"]
+  classDef proto stroke:#d1242f,stroke-width:2px
+  classDef tool stroke:#bf8700,stroke-width:2px
+  classDef good stroke:#1a7f37,stroke-width:2px
+  class E1 proto
+  class E2,E3 tool
+  class OK good
+```
+
 所以错误信息是**写给模型看的**。对比两种写法：
 
 ```go

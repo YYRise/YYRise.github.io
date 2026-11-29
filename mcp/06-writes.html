@@ -68,6 +68,14 @@
 </tr>
 </tbody>
 </table>
+<p>三级风险对应三种处理方式，越往右，AI 能直接做的越少，人把关的环节越靠后端。</p>
+<pre class="mermaid">
+flowchart LR
+  A[&#34;只读&lt;br/&gt;list_notes · get_note&lt;br/&gt;AI 直接执行&#34;] --&gt;|风险升高| B[&#34;低风险写&lt;br/&gt;create_note_draft&lt;br/&gt;AI 只生成草稿&#34;]
+  B --&gt;|风险升高| C[&#34;高风险写&lt;br/&gt;request_note_deletion&lt;br/&gt;AI 只提交申请&#34;]
+  B --&gt; HB[&#34;人在应用里确认后才生效&#34;]
+  C --&gt; HC[&#34;人在审批界面批准并执行&lt;br/&gt;AI 够不着&#34;]
+</pre>
 <p>把自己业务里的每个操作归到这三级里，是设计 MCP server 时最重要的一步。拿不准时归到更高的一级。</p>
 <p>这种&quot;人在环路中&quot;（human in the loop）的做法依赖一个前提：<strong>确认和审批发生在 AI 接触不到的地方</strong>，比如你自己的应用界面或管理后台。如果&quot;确认&quot;也是一个 MCP 工具，那它就什么也没拦住。</p>
 <h2 id="heading-1">草稿工具</h2>
@@ -149,6 +157,23 @@
 <li>真实系统里，幂等记录要落库并和业务写入在同一个事务里，还要设置过期时间</li>
 <li>幂等最终应该由后台保证。MCP 层只负责把键传过去</li>
 </ul>
+<p>下图是超时重试时幂等键的作用：第一次的响应丢了，模型用同一个键重试，拿到的是第一次的结果，不会多出一条草稿。</p>
+<pre class="mermaid">
+sequenceDiagram
+  participant M as 模型
+  participant S as MCP server
+  participant B as 业务后台
+  M-&gt;&gt;S: create_note_draft（key = k1）
+  S-&gt;&gt;B: CreateDraft（owner, k1）
+  B--&gt;&gt;S: 草稿 n1 已创建
+  S--xM: 响应在网络上超时丢失
+  Note over M: 没收到结果，不知道成没成功
+  M-&gt;&gt;S: 重试 create_note_draft（同一个 key = k1）
+  S-&gt;&gt;B: CreateDraft（owner, k1）
+  B--&gt;&gt;S: 键已存在，返回第一次的 n1
+  S--&gt;&gt;M: 草稿 n1
+  Note over M,B: 最终只有一条草稿
+</pre>
 <h2 id="heading-6">完整的闭环</h2>
 <pre class="mermaid">
 sequenceDiagram

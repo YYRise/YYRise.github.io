@@ -69,6 +69,20 @@ server.Run(notes.WithOwner(ctx, "alice"), &mcp.StdioTransport{})
 
 拿不到身份时一律报错，**不要有"默认用户"**。
 
+下图是身份在一次 HTTP 调用里的流动路径。注意工具参数是模型填的，不参与身份判断；审计中间件包在工具处理函数外面。
+
+```mermaid
+flowchart LR
+  C[客户端] -->|"Authorization: Bearer token"| A["鉴权中间件<br/>verify 校验 token"]
+  A -->|"TokenInfo（含 UserID）"| X["SDK 放进 req.Extra"]
+  X --> H
+  subgraph AU["审计中间件：记录谁、哪个工具、结果如何"]
+    direction LR
+    H["工具处理函数<br/>ownerOf 取出 owner"] -->|每次都带 owner| B[业务后台]
+  end
+  P["工具参数<br/>模型填的"] -.->|不能决定身份| H
+```
+
 ## 权限：复用后台的
 
 MCP 层把确认过的 `owner` 传给后台，由后台决定这个用户能看到什么。不要在 MCP 层另建一套权限规则，两套规则迟早会不一致。

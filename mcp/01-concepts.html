@@ -72,6 +72,23 @@
 </tr>
 </tbody>
 </table>
+<p>下图是三个角色的连接关系：宿主里有多个 client，每个 client 只连一个 server，server 再去连各自的业务后台。</p>
+<pre class="mermaid">
+flowchart LR
+  U[用户] --&gt; H
+  subgraph H[&#34;Host 宿主（含模型）&#34;]
+    direction TB
+    M[模型]
+    C1[Client 1]
+    C2[Client 2]
+    M --- C1
+    M --- C2
+  end
+  C1 &lt;--&gt;|一对一| S1[&#34;Server：笔记服务&lt;br/&gt;你要写的&#34;]
+  C2 &lt;--&gt;|一对一| S2[&#34;Server：其他服务&#34;]
+  S1 --&gt; B1[业务后台]
+  S2 --&gt; B2[其他系统]
+</pre>
 <p>一次工具调用的完整路径：</p>
 <pre class="mermaid">
 sequenceDiagram
@@ -149,6 +166,19 @@ sequenceDiagram
 </tr>
 </tbody>
 </table>
+<p>两种传输的区别在于 server 在哪里、消息走什么通道：</p>
+<pre class="mermaid">
+flowchart LR
+  subgraph T1[&#34;stdio：本地&#34;]
+    direction LR
+    H1[宿主] --&gt;|启动子进程| P1[Server 进程]
+    H1 &lt;--&gt;|标准输入 / 输出| P1
+  end
+  subgraph T2[&#34;Streamable HTTP：远程&#34;]
+    direction LR
+    H2[宿主里的 client] &lt;--&gt;|&#34;HTTP POST /mcp&#34;| P2[&#34;Server 服务&lt;br/&gt;可多副本部署&#34;]
+  end
+</pre>
 <p>先用 stdio 学，第 4 课再换成 HTTP。</p>
 <h2 id="heading-3">协议版本</h2>
 <p>MCP 规范用日期做版本号。目前要知道两代：</p>
@@ -157,6 +187,31 @@ sequenceDiagram
 <li><strong><code>2026-07-28</code></strong>：取消握手，改成<strong>无状态</strong>模型。每个请求自己带上协议版本和客户端能力（放在 <code>_meta</code> 里），客户端可以先调 <code>server/discover</code> 了解 server。HTTP 传输还新增了 <code>Mcp-Method</code>、<code>Mcp-Name</code> 等请求头，让网关不用解析请求体就能做路由和限流</li>
 </ul>
 <p>Go SDK v1.7.0 起同时支持这两代，会根据对端自动选择，写工具的代码完全一样。差别主要影响第 4 课的部署方式。</p>
+<p>同一次工具调用，在两代协议里的请求流程对比。先看有握手的 <code>2025-11-25</code>：</p>
+<pre class="mermaid">
+sequenceDiagram
+  participant C as 客户端
+  participant S as Server
+  C-&gt;&gt;S: initialize（协商版本和能力）
+  S--&gt;&gt;C: 确认版本和能力
+  C-&gt;&gt;S: notifications/initialized
+  Note over C,S: 握手完成，连接才可用，服务端要记住这个会话
+  C-&gt;&gt;S: tools/call
+  S--&gt;&gt;C: result
+</pre>
+<p>再看无握手的 <code>2026-07-28</code>，每个请求自带版本和能力：</p>
+<pre class="mermaid">
+sequenceDiagram
+  participant C as 客户端
+  participant S as Server
+  opt 可选
+    C-&gt;&gt;S: server/discover
+    S--&gt;&gt;C: server 的能力
+  end
+  C-&gt;&gt;S: tools/call（_meta 里带协议版本和客户端能力）
+  S--&gt;&gt;C: result
+  Note over C,S: 没有握手，没有会话，任何副本都能处理
+</pre>
 <h2 id="hello-">动手：hello 工具</h2>
 <p>新建项目并引入 SDK：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">mkdir mcp-notes <span class="o">&amp;&amp;</span> <span class="nb">cd</span> mcp-notes

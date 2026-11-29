@@ -95,6 +95,13 @@
 </tr>
 </tbody>
 </table>
+<p>八周分成四个阶段，每个阶段验收通过才进入下一个，第 3 周的秘密共享是全程的核心。</p>
+<pre class="mermaid">
+flowchart LR
+  A[&#34;第 1-2 周 打基础&lt;br/&gt;模运算 · 椭圆曲线&lt;br/&gt;签名 · nonce 攻击&#34;] --&gt;|验收通过| B[&#34;第 3-4 周 核心&lt;br/&gt;秘密共享（最重要）&lt;br/&gt;DKG · tss-lib&#34;]
+  B --&gt;|验收通过| C[&#34;第 5-6 周 深入&lt;br/&gt;Paillier · MtA&lt;br/&gt;Reshare · HD · 恢复&#34;]
+  C --&gt;|验收通过| D[&#34;第 7-8 周 落地&lt;br/&gt;威胁模型&lt;br/&gt;设计 MPC 钱包&#34;]
+</pre>
 <hr>
 <h2 id="-1-">第 1 周：密码学直觉</h2>
 <p><strong>目标</strong>：不再被&quot;模&quot;&quot;曲线&quot;&quot;点乘&quot;这些词吓住。</p>
@@ -341,6 +348,10 @@
 </main>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
-
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral" });
+</script>
 </body>
 </html>

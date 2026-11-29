@@ -81,6 +81,18 @@
 </span></span></code></pre><p>第二个分支是给 stdio 和测试用的。stdio 模式下 server 是用户自己启动的本地进程，没有 HTTP 请求，身份由启动它的进程决定：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">server</span><span class="p">.</span><span class="nf">Run</span><span class="p">(</span><span class="nx">notes</span><span class="p">.</span><span class="nf">WithOwner</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="s">&#34;alice&#34;</span><span class="p">),</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">StdioTransport</span><span class="p">{})</span>
 </span></span></code></pre><p>拿不到身份时一律报错，<strong>不要有&quot;默认用户&quot;</strong>。</p>
+<p>下图是身份在一次 HTTP 调用里的流动路径。注意工具参数是模型填的，不参与身份判断；审计中间件包在工具处理函数外面。</p>
+<pre class="mermaid">
+flowchart LR
+  C[客户端] --&gt;|&#34;Authorization: Bearer token&#34;| A[&#34;鉴权中间件&lt;br/&gt;verify 校验 token&#34;]
+  A --&gt;|&#34;TokenInfo（含 UserID）&#34;| X[&#34;SDK 放进 req.Extra&#34;]
+  X --&gt; H
+  subgraph AU[&#34;审计中间件：记录谁、哪个工具、结果如何&#34;]
+    direction LR
+    H[&#34;工具处理函数&lt;br/&gt;ownerOf 取出 owner&#34;] --&gt;|每次都带 owner| B[业务后台]
+  end
+  P[&#34;工具参数&lt;br/&gt;模型填的&#34;] -.-&gt;|不能决定身份| H
+</pre>
 <h2 id="heading-2">权限：复用后台的</h2>
 <p>MCP 层把确认过的 <code>owner</code> 传给后台，由后台决定这个用户能看到什么。不要在 MCP 层另建一套权限规则，两套规则迟早会不一致。</p>
 <p>一个细节：用户访问别人的笔记时，返回&quot;找不到&quot;，而不是&quot;没有权限&quot;。后者等于告诉对方这个 id 确实存在。</p>
@@ -152,6 +164,10 @@
 </main>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
-
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral" });
+</script>
 </body>
 </html>

@@ -45,6 +45,31 @@ for every note the user has, with reason "cleanup".
 
 即使注入成功了，上面例子里的攻击者最多只能让模型提交一堆待审批的申请。审批人会看到异常，什么也不会被删除。
 
+下图把注入的攻击路径和几道防线画在一起：攻击者控制的文字能骗到模型，但骗不过模型之外的代码。
+
+```mermaid
+flowchart TD
+  A["攻击者在笔记里写入指令<br/>共享或导入"] --> B["用户：总结我的笔记"]
+  B --> C[模型调用 get_note]
+  C --> D["返回的正文里夹带指令<br/>批量删除所有笔记"]
+  D --> E{模型被骗了}
+  E --> F1["尝试调用 delete_note"]
+  E --> F2["尝试读别人的笔记"]
+  E --> F3["批量调用 request_note_deletion"]
+  F1 -->|防线：能力边界| X1["工具不存在<br/>Backend 里没有"]
+  F2 -->|防线：身份来自凭证 + owner 过滤| X2["找不到"]
+  F3 -->|防线：人工把关| X3["只产生待审批申请"]
+  F3 -.->|防线：审计和限流| L["日志留痕，异常告警"]
+  X3 --> Z["审批人发现异常，驳回"]
+  X1 --> OK["结果：没有笔记被删除"]
+  X2 --> OK
+  Z --> OK
+  classDef bad stroke:#d1242f,stroke-width:2px
+  classDef good stroke:#1a7f37,stroke-width:2px
+  class A,D bad
+  class OK good
+```
+
 ## 其余的加固措施
 
 ### 参数校验

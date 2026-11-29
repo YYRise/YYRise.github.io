@@ -39,6 +39,19 @@ func connect(t *testing.T, b Backend) *mcp.ClientSession {
 - 必须**先连 server，再连 client**，因为 client 一连上就会发请求
 - `WithOwner` 把测试用户放进上下文，对应第 5 课 `ownerOf` 的第二个分支
 
+下图是 `connect` 辅助函数接好的线：整条协议栈都在一个进程里，没有子进程也没有端口。
+
+```mermaid
+flowchart LR
+  subgraph PROC["同一个测试进程"]
+    direction LR
+    T[测试代码] --> CS["client 会话<br/>ClientSession"]
+    CS <-->|"一对内存传输<br/>ct 和 st"| SS["server<br/>schema 校验 · 处理函数"]
+    SS --> MEM["内存后台<br/>Memory"]
+  end
+  O["WithOwner 放进 ctx<br/>提供测试用户身份"] -.-> SS
+```
+
 再加一个调用工具并解析结果的辅助函数：
 
 ```go

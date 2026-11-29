@@ -97,6 +97,24 @@
 </tbody>
 </table>
 <p>用 <code>mcp.AddTool</code> 注册的工具，<strong>处理函数返回的 <code>error</code> 会被 SDK 自动转成 <code>isError: true</code> 的结果</strong>，错误信息就是模型看到的文本。参数不符合 schema（比如该传字符串却传了数字）时，SDK 也会返回 <code>isError: true</code> 的结果，不会进入你的处理函数。</p>
+<p>下图把一次 <code>tools/call</code> 可能的几种结局画在一起，看它们分别变成 <code>isError</code> 结果还是 JSON-RPC 错误：</p>
+<pre class="mermaid">
+flowchart TD
+  R[收到 tools/call] --&gt; N{工具名存在吗}
+  N --&gt;|否| E1[&#34;JSON-RPC error&lt;br/&gt;协议错误&#34;]
+  N --&gt;|是| V{参数符合 schema 吗}
+  V --&gt;|否| E2[&#34;正常 result，isError 为 true&lt;br/&gt;不会进入处理函数&#34;]
+  V --&gt;|是| H[运行处理函数]
+  H --&gt; Q{处理函数返回 error 吗}
+  Q --&gt;|是| E3[&#34;正常 result，isError 为 true&lt;br/&gt;错误信息就是模型看到的文本&#34;]
+  Q --&gt;|否| OK[&#34;正常 result&lt;br/&gt;structuredContent + content&#34;]
+  classDef proto stroke:#d1242f,stroke-width:2px
+  classDef tool stroke:#bf8700,stroke-width:2px
+  classDef good stroke:#1a7f37,stroke-width:2px
+  class E1 proto
+  class E2,E3 tool
+  class OK good
+</pre>
 <p>所以错误信息是<strong>写给模型看的</strong>。对比两种写法：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1">// Bad: the model learns nothing it can act on.
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;not found&#34;</span><span class="p">)</span>
@@ -180,6 +198,10 @@
 </main>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
-
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral" });
+</script>
 </body>
 </html>

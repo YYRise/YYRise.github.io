@@ -76,6 +76,23 @@
 </tr>
 </tbody>
 </table>
+<p>下图对比两种模式在负载均衡加多副本下的表现。有状态时，会话只存在于某一个副本里：</p>
+<pre class="mermaid">
+flowchart LR
+  A[&#34;会话 A 的请求&#34;] --&gt; LB[&#34;负载均衡&lt;br/&gt;必须会话粘滞&#34;]
+  B[&#34;会话 B 的请求&#34;] --&gt; LB
+  LB --&gt;|A 只能去这里| R1[&#34;副本 1&lt;br/&gt;持有会话 A&#34;]
+  LB --&gt;|B 只能去这里| R2[&#34;副本 2&lt;br/&gt;持有会话 B&#34;]
+  LB -.-&gt;|新副本不认识 A 和 B| R3[&#34;副本 3（刚扩容）&#34;]
+</pre>
+<p>无状态时，每个请求自带全部信息，哪个副本都能处理：</p>
+<pre class="mermaid">
+flowchart LR
+  A[&#34;任意请求&#34;] --&gt; LB[&#34;负载均衡&lt;br/&gt;无需特殊配置&#34;]
+  LB --&gt; R1[副本 1]
+  LB --&gt; R2[副本 2]
+  LB --&gt; R3[&#34;副本 3（随时扩缩容）&#34;]
+</pre>
 <p><strong>结论：新项目直接用无状态。</strong> 它符合协议的发展方向，在 Kubernetes 这类环境里可以随意扩缩容，负载均衡器不需要任何特殊配置。代价是不能用&quot;服务端主动问客户端&quot;的那些功能，而工具型 server 用不到它们。</p>
 <p>在 Go SDK 里，<code>2026-07-28</code> 版本的请求<strong>只有</strong>在 <code>Stateless: true</code> 时才会被接受。</p>
 <h2 id="heading-1">代码</h2>
@@ -174,6 +191,10 @@
 </main>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
-
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral" });
+</script>
 </body>
 </html>

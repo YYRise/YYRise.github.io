@@ -89,6 +89,17 @@
 <li>必须<strong>先连 server，再连 client</strong>，因为 client 一连上就会发请求</li>
 <li><code>WithOwner</code> 把测试用户放进上下文，对应第 5 课 <code>ownerOf</code> 的第二个分支</li>
 </ul>
+<p>下图是 <code>connect</code> 辅助函数接好的线：整条协议栈都在一个进程里，没有子进程也没有端口。</p>
+<pre class="mermaid">
+flowchart LR
+  subgraph PROC[&#34;同一个测试进程&#34;]
+    direction LR
+    T[测试代码] --&gt; CS[&#34;client 会话&lt;br/&gt;ClientSession&#34;]
+    CS &lt;--&gt;|&#34;一对内存传输&lt;br/&gt;ct 和 st&#34;| SS[&#34;server&lt;br/&gt;schema 校验 · 处理函数&#34;]
+    SS --&gt; MEM[&#34;内存后台&lt;br/&gt;Memory&#34;]
+  end
+  O[&#34;WithOwner 放进 ctx&lt;br/&gt;提供测试用户身份&#34;] -.-&gt; SS
+</pre>
 <p>再加一个调用工具并解析结果的辅助函数：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="nx">call</span><span class="p">[</span><span class="nx">T</span> <span class="nx">any</span><span class="p">](</span><span class="nx">t</span> <span class="o">*</span><span class="nx">testing</span><span class="p">.</span><span class="nx">T</span><span class="p">,</span> <span class="nx">cs</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">ClientSession</span><span class="p">,</span> <span class="nx">name</span> <span class="kt">string</span><span class="p">,</span> <span class="nx">args</span> <span class="nx">any</span><span class="p">)</span> <span class="p">(</span><span class="nx">T</span><span class="p">,</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolResult</span><span class="p">)</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">t</span><span class="p">.</span><span class="nf">Helper</span><span class="p">()</span>
@@ -205,6 +216,10 @@
 </main>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
-
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral" });
+</script>
 </body>
 </html>
