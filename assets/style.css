@@ -243,3 +243,49 @@ figure.diagram figcaption { margin-top: 0.4rem; font-size: 0.85rem; color: var(-
 .d-mid { text-anchor: middle; }
 .d-bold { font-weight: 600; }
 .d-accent { fill: var(--accent); }
+
+/* ---------- on this page (table of contents) ---------- */
+article h2, article h3, article h4 { scroll-margin-top: 1.5rem; }
+
+.toc { display: none; font-size: 0.85rem; line-height: 1.5; }
+.toc-title { margin: 0 0 0.4rem; font-weight: 600; font-size: 0.85rem; color: var(--fg); }
+.toc ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--border); }
+.toc li a {
+  display: block;
+  padding: 0.2rem 0.75rem;
+  margin-left: -1px;
+  border-left: 2px solid transparent;
+  color: var(--muted);
+}
+.toc li.l3 a { padding-left: 1.5rem; }
+.toc li a:hover { color: var(--fg); text-decoration: none; }
+.toc li a.on { color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
+
+.toc-inline {
+  margin: 0 0 1.5rem;
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--soft);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.toc-inline summary { cursor: pointer; font-weight: 600; padding: 0.2rem 0; }
+.toc-inline ol { list-style: none; margin: 0.4rem 0 0.2rem; padding: 0; }
+.toc-inline li a { display: block; padding: 0.25rem 0; color: var(--muted); }
+.toc-inline li.l3 a { padding-left: 1.2rem; }
+.toc-inline li a:hover { color: var(--fg); text-decoration: none; }
+
+@media (min-width: 1200px) {
+  .wrap.has-toc { max-width: calc(var(--sidebar-w) + 46rem + 14rem + 5rem + 32px); }
+  .toc {
+    display: block;
+    flex: 0 0 14rem;
+    width: 14rem;
+    position: sticky;
+    top: 1rem;
+    max-height: calc(100vh - 2rem);
+    overflow-y: auto;
+  }
+  .toc-inline { display: none; }
+}

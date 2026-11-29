@@ -15,7 +15,7 @@
     <a href="../mpc/index.html">MPC 资料</a>
   </nav>
 </header>
-<div class="wrap">
+<div class="wrap has-toc">
 <aside>
   <details open>
     <summary>MCP 入门课程</summary>
@@ -35,12 +35,22 @@
 </aside>
 <main>
 <article>
-<h1 id="-5-">第 5 课：鉴权、身份与审计</h1>
+<h1 id="第-5-课鉴权身份与审计">第 5 课：鉴权、身份与审计</h1>
+<details class="toc-inline"><summary>本页目录</summary><ol>
+<li class="l2"><a href="#%e8%ba%ab%e4%bb%bd%e4%bb%8e%e5%93%aa%e9%87%8c%e6%9d%a5">身份从哪里来</a></li>
+<li class="l2"><a href="#httpbearer-token-%e4%b8%ad%e9%97%b4%e4%bb%b6">HTTP：Bearer token 中间件</a></li>
+<li class="l2"><a href="#%e5%9c%a8%e5%b7%a5%e5%85%b7%e9%87%8c%e6%8b%bf%e5%88%b0%e8%ba%ab%e4%bb%bd">在工具里拿到身份</a></li>
+<li class="l2"><a href="#%e6%9d%83%e9%99%90%e5%a4%8d%e7%94%a8%e5%90%8e%e5%8f%b0%e7%9a%84">权限：复用后台的</a></li>
+<li class="l2"><a href="#%e5%ae%a1%e8%ae%a1%e6%97%a5%e5%bf%97">审计日志</a></li>
+<li class="l2"><a href="#%e7%94%a8-curl-%e9%aa%8c%e8%af%81">用 curl 验证</a></li>
+<li class="l2"><a href="#%e7%bb%83%e4%b9%a0">练习</a></li>
+<li class="l2"><a href="#%e6%a3%80%e6%9f%a5%e9%97%ae%e9%a2%98">检查问题</a></li>
+</ol></details>
 <p>远程 server 要回答三个问题：<strong>你是谁</strong>（鉴权）、<strong>你能看到什么</strong>（权限）、<strong>你做过什么</strong>（审计）。</p>
-<h2 id="heading">身份从哪里来</h2>
+<h2 id="身份从哪里来">身份从哪里来</h2>
 <p>一条原则贯穿这一课：<strong>调用者的身份只能来自传输层的凭证，绝不能来自工具参数。</strong></p>
 <p>如果 <code>list_notes</code> 有一个 <code>user_id</code> 参数，模型就能填任何人的 id。而模型的输入里可能混有不可信的内容（第 7 课），所以凡是模型能填的东西，都不能用来决定权限。</p>
-<h2 id="httpbearer-token-">HTTP：Bearer token 中间件</h2>
+<h2 id="httpbearer-token-中间件">HTTP：Bearer token 中间件</h2>
 <p>SDK 的 <code>auth</code> 包提供了现成的中间件。你只需要提供一个验证函数：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">import</span> <span class="s">&#34;github.com/modelcontextprotocol/go-sdk/auth&#34;</span>
 </span></span><span class="line"><span class="cl">
@@ -61,7 +71,7 @@
 </ul>
 <p>例子里用一个 map 存 API key，只是为了演示。实际项目里，验证函数应该去校验 JWT 的签名，或者向你的账号系统查询。</p>
 <p><strong>从 API key 开始，需要时再上 OAuth。</strong> MCP 规范为面向公众的 server 定义了基于 OAuth 2.1 的授权流程，SDK 也支持。但对于内部服务，API key 或公司已有的 JWT 更简单，也足够安全。</p>
-<h2 id="heading-1">在工具里拿到身份</h2>
+<h2 id="在工具里拿到身份">在工具里拿到身份</h2>
 <p>中间件验证通过后，SDK 会把 <code>TokenInfo</code> 放进每个请求的 <code>req.Extra</code>：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">ownerOf</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">req</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolRequest</span><span class="p">)</span> <span class="p">(</span><span class="kt">string</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">req</span><span class="p">.</span><span class="nx">Extra</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="o">&amp;&amp;</span> <span class="nx">req</span><span class="p">.</span><span class="nx">Extra</span><span class="p">.</span><span class="nx">TokenInfo</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="o">&amp;&amp;</span> <span class="nx">req</span><span class="p">.</span><span class="nx">Extra</span><span class="p">.</span><span class="nx">TokenInfo</span><span class="p">.</span><span class="nx">UserID</span> <span class="o">!=</span> <span class="s">&#34;&#34;</span> <span class="p">{</span>
@@ -93,10 +103,10 @@ flowchart LR
   end
   P[&#34;工具参数&lt;br/&gt;模型填的&#34;] -.-&gt;|不能决定身份| H
 </pre>
-<h2 id="heading-2">权限：复用后台的</h2>
+<h2 id="权限复用后台的">权限：复用后台的</h2>
 <p>MCP 层把确认过的 <code>owner</code> 传给后台，由后台决定这个用户能看到什么。不要在 MCP 层另建一套权限规则，两套规则迟早会不一致。</p>
 <p>一个细节：用户访问别人的笔记时，返回&quot;找不到&quot;，而不是&quot;没有权限&quot;。后者等于告诉对方这个 id 确实存在。</p>
-<h2 id="heading-3">审计日志</h2>
+<h2 id="审计日志">审计日志</h2>
 <p>审计要回答：谁、在什么时候、调用了哪个工具、结果如何。用 SDK 的中间件可以一次覆盖所有工具，不用在每个工具里重复写：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1">// audit logs every tool call with who called it and how it ended.
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">func</span> <span class="nf">audit</span><span class="p">(</span><span class="nx">log</span> <span class="o">*</span><span class="nx">slog</span><span class="p">.</span><span class="nx">Logger</span><span class="p">)</span> <span class="nx">mcp</span><span class="p">.</span><span class="nx">Middleware</span> <span class="p">{</span>
@@ -130,7 +140,7 @@ flowchart LR
 <p>实际输出：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span><span class="nt">&#34;time&#34;</span><span class="p">:</span><span class="s2">&#34;...&#34;</span><span class="p">,</span><span class="nt">&#34;level&#34;</span><span class="p">:</span><span class="s2">&#34;INFO&#34;</span><span class="p">,</span><span class="nt">&#34;msg&#34;</span><span class="p">:</span><span class="s2">&#34;tool call&#34;</span><span class="p">,</span><span class="nt">&#34;actor_type&#34;</span><span class="p">:</span><span class="s2">&#34;agent&#34;</span><span class="p">,</span><span class="nt">&#34;owner&#34;</span><span class="p">:</span><span class="s2">&#34;alice&#34;</span><span class="p">,</span><span class="nt">&#34;tool&#34;</span><span class="p">:</span><span class="s2">&#34;list_notes&#34;</span><span class="p">,</span><span class="nt">&#34;args_bytes&#34;</span><span class="p">:</span><span class="mi">2</span><span class="p">,</span><span class="nt">&#34;outcome&#34;</span><span class="p">:</span><span class="s2">&#34;ok&#34;</span><span class="p">,</span><span class="nt">&#34;ms&#34;</span><span class="p">:</span><span class="mi">0</span><span class="p">}</span>
 </span></span></code></pre><p>写操作除了在 MCP 层记日志，还应该让后台在自己的审计表里也标记操作来源。MCP 层的日志可能丢失，后台的记录才是事实来源。</p>
-<h2 id="-curl-">用 curl 验证</h2>
+<h2 id="用-curl-验证">用 curl 验证</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nv">NOTES_API_KEY</span><span class="o">=</span>dev-key ./bin/notes -http 127.0.0.1:8080
 </span></span></code></pre><pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1"># No token: 401</span>
 </span></span><span class="line"><span class="cl">curl -s -o /dev/null -w <span class="s1">&#39;%{http_code}\n&#39;</span> -X POST http://127.0.0.1:8080/mcp -d <span class="s1">&#39;{}&#39;</span>
@@ -143,13 +153,13 @@ flowchart LR
 </span></span></span><span class="line"><span class="cl"><span class="se"></span>  -d <span class="s1">&#39;{&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;id&#34;:1,&#34;method&#34;:&#34;tools/call&#34;,&#34;params&#34;:{&#34;name&#34;:&#34;list_notes&#34;,&#34;arguments&#34;:{}}}&#39;</span>
 </span></span></code></pre><p>接入 Claude Code 时带上请求头：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">claude mcp add --transport http notes https://你的域名/mcp --header <span class="s2">&#34;Authorization: Bearer &lt;token&gt;&#34;</span>
-</span></span></code></pre><h2 id="heading-4">练习</h2>
+</span></span></code></pre><h2 id="练习">练习</h2>
 <ol>
 <li>加第二个用户和 API key，确认两人互相看不到对方的笔记</li>
 <li>把验证函数换成校验 HS256 签名的 JWT，从 <code>sub</code> 取用户 id、从 <code>exp</code> 取过期时间</li>
 <li>给审计日志加一个请求 id，让同一次调用在 MCP 层和后台的日志能对上</li>
 </ol>
-<h2 id="heading-5">检查问题</h2>
+<h2 id="检查问题">检查问题</h2>
 <ol>
 <li>为什么不能用工具参数来传用户 id？</li>
 <li>stdio 模式下身份从哪里来？</li>
@@ -162,8 +172,44 @@ flowchart LR
   <a class="next" href="06-writes.html"><span>下一篇</span>第 6 课：写操作要有人把关</a>
 </nav>
 </main>
+<nav class="toc" aria-label="本页目录">
+  <p class="toc-title">本页目录</p>
+  <ol>
+<li class="l2"><a href="#%e8%ba%ab%e4%bb%bd%e4%bb%8e%e5%93%aa%e9%87%8c%e6%9d%a5">身份从哪里来</a></li>
+<li class="l2"><a href="#httpbearer-token-%e4%b8%ad%e9%97%b4%e4%bb%b6">HTTP：Bearer token 中间件</a></li>
+<li class="l2"><a href="#%e5%9c%a8%e5%b7%a5%e5%85%b7%e9%87%8c%e6%8b%bf%e5%88%b0%e8%ba%ab%e4%bb%bd">在工具里拿到身份</a></li>
+<li class="l2"><a href="#%e6%9d%83%e9%99%90%e5%a4%8d%e7%94%a8%e5%90%8e%e5%8f%b0%e7%9a%84">权限：复用后台的</a></li>
+<li class="l2"><a href="#%e5%ae%a1%e8%ae%a1%e6%97%a5%e5%bf%97">审计日志</a></li>
+<li class="l2"><a href="#%e7%94%a8-curl-%e9%aa%8c%e8%af%81">用 curl 验证</a></li>
+<li class="l2"><a href="#%e7%bb%83%e4%b9%a0">练习</a></li>
+<li class="l2"><a href="#%e6%a3%80%e6%9f%a5%e9%97%ae%e9%a2%98">检查问题</a></li>
+</ol>
+</nav>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
+<script>
+(function () {
+  var links = document.querySelectorAll("nav.toc a");
+  if (!links.length || !("IntersectionObserver" in window)) return;
+  var heads = [];
+  links.forEach(function (a) {
+    var h = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+    if (h) heads.push({ h: h, a: a });
+  });
+  function update() {
+    var cur = heads[0];
+    heads.forEach(function (x) { if (x.h.getBoundingClientRect().top <= 80) cur = x; });
+    heads.forEach(function (x) {
+      var on = x === cur;
+      x.a.classList.toggle("on", on);
+      if (on) x.a.setAttribute("aria-current", "true"); else x.a.removeAttribute("aria-current");
+    });
+  }
+  var io = new IntersectionObserver(update, { rootMargin: "0px 0px -75% 0px" });
+  heads.forEach(function (x) { io.observe(x.h); });
+  update();
+})();
+</script>
 <script type="module">
 import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;

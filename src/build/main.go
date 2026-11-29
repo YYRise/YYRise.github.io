@@ -13,14 +13,17 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"unicode"
 
 	chromahtml "github.com/alecthomas/chroma/v2/formatters/html"
 	"github.com/alecthomas/chroma/v2/styles"
 	"github.com/yuin/goldmark"
 	highlighting "github.com/yuin/goldmark-highlighting/v2"
+	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer/html"
+	"github.com/yuin/goldmark/text"
 )
 
 type page struct {
@@ -33,7 +36,55 @@ type page struct {
 	Prev    *navItem
 	Next    *navItem
 	Mermaid bool
+	TOC     template.HTML // <ol> of h2/h3 links; empty when the page has fewer than 2 headings
+	TOCBox  template.HTML // collapsed <details> version shown on narrower screens
 }
+
+type tocItem struct {
+	Title, ID string
+	Level     int
+}
+
+// headingIDs generates readable, page-unique heading ids. goldmark's default
+// generator drops every non-ASCII character, which turns Chinese headings into
+// empty ids. This one keeps letters and digits of any script, turns spaces into
+// "-", drops other punctuation, and appends -1, -2 ... to duplicates.
+type headingIDs struct{ used map[string]bool }
+
+func newHeadingIDs() *headingIDs { return &headingIDs{used: map[string]bool{}} }
+
+func (h *headingIDs) Generate(value []byte, _ ast.NodeKind) []byte {
+	var b strings.Builder
+	dash := false
+	for _, r := range strings.ToLower(string(value)) {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r):
+			b.WriteRune(r)
+			dash = false
+		case unicode.IsSpace(r) || r == '-' || r == '_':
+			if b.Len() > 0 && !dash {
+				b.WriteByte('-')
+				dash = true
+			}
+		}
+	}
+	base := strings.Trim(b.String(), "-")
+	if base == "" {
+		base = "section"
+	}
+	id := base
+	for n := 1; h.used[id]; n++ {
+		id = fmt.Sprintf("%s-%d", base, n)
+	}
+	h.used[id] = true
+	return []byte(id)
+}
+
+func (h *headingIDs) Put(value []byte) { h.used[string(value)] = true }
+
+var tocTmpl = template.Must(template.New("toc").Parse(`<ol>{{range .}}
+<li class="l{{.Level}}"><a href="#{{.ID}}">{{.Title}}</a></li>{{end}}
+</ol>`))
 
 type navItem struct {
 	Title, Href string
@@ -104,11 +155,34 @@ func main() {
 			})
 		}
 		src = mdLinkRe.ReplaceAll(src, []byte("]($1.html$2)"))
+		ctx := parser.NewContext(parser.WithIDs(newHeadingIDs()))
+		doc := md.Parser().Parse(text.NewReader(src), parser.WithContext(ctx))
+		var toc []tocItem
+		_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+			if h, ok := n.(*ast.Heading); ok && entering && (h.Level == 2 || h.Level == 3) {
+				if id, ok := h.AttributeString("id"); ok {
+					toc = append(toc, tocItem{Title: string(h.Text(src)), ID: string(id.([]byte)), Level: h.Level})
+				}
+			}
+			return ast.WalkContinue, nil
+		})
 		var buf bytes.Buffer
-		if err := md.Convert(src, &buf); err != nil {
+		if err := md.Renderer().Render(&buf, src, doc); err != nil {
 			log.Fatalf("%s: %v", f, err)
 		}
 		p.Body = template.HTML(buf.String())
+		if len(toc) >= 2 {
+			var tb bytes.Buffer
+			if err := tocTmpl.Execute(&tb, toc); err != nil {
+				log.Fatal(err)
+			}
+			p.TOC = template.HTML(tb.String())
+			box := `<details class="toc-inline"><summary>本页目录</summary>` + tb.String() + `</details>`
+			if i := strings.Index(buf.String(), "</h1>"); i >= 0 {
+				i += len("</h1>")
+				p.Body = template.HTML(buf.String()[:i] + "\n" + box + buf.String()[i:])
+			}
+		}
 		pages = append(pages, p)
 	}
 
@@ -171,7 +245,7 @@ const layout = `<!doctype html>
     <a href="{{.Root}}mpc/index.html"{{if eq .Section "mpc"}} class="on"{{end}}>MPC 资料</a>
   </nav>
 </header>
-<div class="wrap{{if not .Nav}} single{{end}}">
+<div class="wrap{{if not .Nav}} single{{end}}{{if .TOC}} has-toc{{end}}">
 {{if .Nav}}<aside>
   <details open>
     <summary>{{sectionName .Section}}</summary>
@@ -189,8 +263,35 @@ const layout = `<!doctype html>
   {{if .Next}}<a class="next" href="{{.Next.Href}}"><span>下一篇</span>{{.Next.Title}}</a>{{end}}
 </nav>{{end}}
 </main>
+{{if .TOC}}<nav class="toc" aria-label="本页目录">
+  <p class="toc-title">本页目录</p>
+  {{.TOC}}
+</nav>{{end}}
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
+{{if .TOC}}<script>
+(function () {
+  var links = document.querySelectorAll("nav.toc a");
+  if (!links.length || !("IntersectionObserver" in window)) return;
+  var heads = [];
+  links.forEach(function (a) {
+    var h = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+    if (h) heads.push({ h: h, a: a });
+  });
+  function update() {
+    var cur = heads[0];
+    heads.forEach(function (x) { if (x.h.getBoundingClientRect().top <= 80) cur = x; });
+    heads.forEach(function (x) {
+      var on = x === cur;
+      x.a.classList.toggle("on", on);
+      if (on) x.a.setAttribute("aria-current", "true"); else x.a.removeAttribute("aria-current");
+    });
+  }
+  var io = new IntersectionObserver(update, { rootMargin: "0px 0px -75% 0px" });
+  heads.forEach(function (x) { io.observe(x.h); });
+  update();
+})();
+</script>{{end}}
 {{if .Mermaid}}<script type="module">
 import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;

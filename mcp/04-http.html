@@ -15,7 +15,7 @@
     <a href="../mpc/index.html">MPC 资料</a>
   </nav>
 </header>
-<div class="wrap">
+<div class="wrap has-toc">
 <aside>
   <details open>
     <summary>MCP 入门课程</summary>
@@ -35,16 +35,28 @@
 </aside>
 <main>
 <article>
-<h1 id="-4-streamable-http-">第 4 课：Streamable HTTP 与部署</h1>
+<h1 id="第-4-课streamable-http-与部署">第 4 课：Streamable HTTP 与部署</h1>
+<details class="toc-inline"><summary>本页目录</summary><ol>
+<li class="l2"><a href="#streamable-http-%e6%98%af%e4%bb%80%e4%b9%88">Streamable HTTP 是什么</a></li>
+<li class="l2"><a href="#%e6%9c%89%e7%8a%b6%e6%80%81%e8%bf%98%e6%98%af%e6%97%a0%e7%8a%b6%e6%80%81">有状态还是无状态</a></li>
+<li class="l2"><a href="#%e4%bb%a3%e7%a0%81">代码</a></li>
+<li class="l2"><a href="#%e4%bc%98%e9%9b%85%e9%80%80%e5%87%ba">优雅退出</a></li>
+<li class="l2"><a href="#%e5%90%8c%e4%b8%80%e4%b8%aa%e4%ba%8c%e8%bf%9b%e5%88%b6%e6%94%af%e6%8c%81%e4%b8%a4%e7%a7%8d%e4%bc%a0%e8%be%93">同一个二进制支持两种传输</a></li>
+<li class="l2"><a href="#%e7%94%a8-curl-%e9%aa%8c%e8%af%81">用 curl 验证</a></li>
+<li class="l2"><a href="#%e5%ae%b9%e5%99%a8%e5%8c%96">容器化</a></li>
+<li class="l2"><a href="#%e6%8e%a5%e5%85%a5-claude-code">接入 Claude Code</a></li>
+<li class="l2"><a href="#%e7%bb%83%e4%b9%a0">练习</a></li>
+<li class="l2"><a href="#%e6%a3%80%e6%9f%a5%e9%97%ae%e9%a2%98">检查问题</a></li>
+</ol></details>
 <p>stdio 只能在用户自己的机器上用。要让团队里的人都能用，或者要接入线上的后台，就得把 server 部署成 HTTP 服务。</p>
-<h2 id="streamable-http-">Streamable HTTP 是什么</h2>
+<h2 id="streamable-http-是什么">Streamable HTTP 是什么</h2>
 <p>客户端把每个 JSON-RPC 请求用 HTTP POST 发到同一个地址（惯例是 <code>/mcp</code>）。服务端可以用两种方式回复：</p>
 <ul>
 <li>一个普通的 <code>application/json</code> 响应</li>
 <li>一个 <code>text/event-stream</code> 流（SSE），用于在最终结果之前推送进度通知</li>
 </ul>
 <p>对于&quot;调用后台、返回结果&quot;这类工具，JSON 响应就够了，也更容易调试。</p>
-<h2 id="heading">有状态还是无状态</h2>
+<h2 id="有状态还是无状态">有状态还是无状态</h2>
 <table>
 <thead>
 <tr>
@@ -95,7 +107,7 @@ flowchart LR
 </pre>
 <p><strong>结论：新项目直接用无状态。</strong> 它符合协议的发展方向，在 Kubernetes 这类环境里可以随意扩缩容，负载均衡器不需要任何特殊配置。代价是不能用&quot;服务端主动问客户端&quot;的那些功能，而工具型 server 用不到它们。</p>
 <p>在 Go SDK 里，<code>2026-07-28</code> 版本的请求<strong>只有</strong>在 <code>Stateless: true</code> 时才会被接受。</p>
-<h2 id="heading-1">代码</h2>
+<h2 id="代码">代码</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">mcpHandler</span> <span class="o">:=</span> <span class="nx">mcp</span><span class="p">.</span><span class="nf">NewStreamableHTTPHandler</span><span class="p">(</span>
 </span></span><span class="line"><span class="cl">	<span class="kd">func</span><span class="p">(</span><span class="o">*</span><span class="nx">http</span><span class="p">.</span><span class="nx">Request</span><span class="p">)</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Server</span> <span class="p">{</span> <span class="k">return</span> <span class="nx">server</span> <span class="p">},</span>
 </span></span><span class="line"><span class="cl">	<span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">StreamableHTTPOptions</span><span class="p">{</span><span class="nx">Stateless</span><span class="p">:</span> <span class="kc">true</span><span class="p">,</span> <span class="nx">JSONResponse</span><span class="p">:</span> <span class="kc">true</span><span class="p">,</span> <span class="nx">MaxRequestBodyBytes</span><span class="p">:</span> <span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">20</span><span class="p">},</span>
@@ -113,7 +125,7 @@ flowchart LR
 <li><strong><code>/healthz</code></strong>：给负载均衡器和 Kubernetes 探针用。它不走 MCP，也不需要鉴权</li>
 </ul>
 <p>SDK 默认开启了 DNS 重绑定防护：从本机地址进来、但 <code>Host</code> 头不是本机的请求会被拒绝。不要关掉它。</p>
-<h2 id="heading-2">优雅退出</h2>
+<h2 id="优雅退出">优雅退出</h2>
 <p>发版时，正在执行的工具调用应该跑完，而不是被直接切断：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">ctx</span><span class="p">,</span> <span class="nx">stop</span> <span class="o">:=</span> <span class="nx">signal</span><span class="p">.</span><span class="nf">NotifyContext</span><span class="p">(</span><span class="nx">context</span><span class="p">.</span><span class="nf">Background</span><span class="p">(),</span> <span class="nx">os</span><span class="p">.</span><span class="nx">Interrupt</span><span class="p">,</span> <span class="nx">syscall</span><span class="p">.</span><span class="nx">SIGTERM</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="k">defer</span> <span class="nf">stop</span><span class="p">()</span>
@@ -128,7 +140,7 @@ flowchart LR
 </span></span><span class="line"><span class="cl">	<span class="nx">log</span><span class="p">.</span><span class="nf">Error</span><span class="p">(</span><span class="s">&#34;server stopped&#34;</span><span class="p">,</span> <span class="s">&#34;err&#34;</span><span class="p">,</span> <span class="nx">err</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
 </span></span></code></pre><p><code>srv.Shutdown</code> 会停止接收新连接，并等待进行中的请求结束，最多等 15 秒。</p>
-<h2 id="heading-3">同一个二进制支持两种传输</h2>
+<h2 id="同一个二进制支持两种传输">同一个二进制支持两种传输</h2>
 <p>开发时用 stdio 更方便，所以保留它，用一个命令行参数切换：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">addr</span> <span class="o">:=</span> <span class="nx">flag</span><span class="p">.</span><span class="nf">String</span><span class="p">(</span><span class="s">&#34;http&#34;</span><span class="p">,</span> <span class="s">&#34;&#34;</span><span class="p">,</span> <span class="s">&#34;listen address for Streamable HTTP, e.g. :8080; empty means stdio&#34;</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="nx">flag</span><span class="p">.</span><span class="nf">Parse</span><span class="p">()</span>
@@ -139,7 +151,7 @@ flowchart LR
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
 </span></span><span class="line"><span class="cl"><span class="c1">// ... HTTP setup as above
 </span></span></span></code></pre><p>工具的代码完全不用改，这正是把传输和业务分开的好处。</p>
-<h2 id="-curl-">用 curl 验证</h2>
+<h2 id="用-curl-验证">用 curl 验证</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">go build -o bin/notes ./cmd/notes
 </span></span><span class="line"><span class="cl">./bin/notes -http 127.0.0.1:8080
 </span></span></code></pre><p>另开一个终端：</p>
@@ -149,7 +161,7 @@ flowchart LR
 </span></span></span><span class="line"><span class="cl"><span class="se"></span>  -d <span class="s1">&#39;{&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;id&#34;:1,&#34;method&#34;:&#34;tools/call&#34;,&#34;params&#34;:{&#34;name&#34;:&#34;list_notes&#34;,&#34;arguments&#34;:{}}}&#39;</span>
 </span></span></code></pre><p>无状态模式下不需要先握手，直接调用工具就行。（此时还没加鉴权，<code>list_notes</code> 会因为不知道调用者是谁而返回错误，这是预期行为，下一课解决。）</p>
 <p><code>Accept</code> 头必须同时包含 <code>application/json</code> 和 <code>text/event-stream</code>，这是协议的要求。</p>
-<h2 id="heading-4">容器化</h2>
+<h2 id="容器化">容器化</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="k">FROM</span><span class="s"> golang:1.24 AS build</span><span class="err">
 </span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">WORKDIR</span><span class="s"> /src</span><span class="err">
 </span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">COPY</span> go.mod go.sum ./<span class="err">
@@ -168,15 +180,15 @@ flowchart LR
 <li>容器的终止宽限期要大于代码里的 15 秒</li>
 <li>日志写标准错误，用结构化格式（<code>slog.NewJSONHandler</code>）</li>
 </ul>
-<h2 id="-claude-code">接入 Claude Code</h2>
+<h2 id="接入-claude-code">接入 Claude Code</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">claude mcp add --transport http notes https://你的域名/mcp
-</span></span></code></pre><h2 id="heading-5">练习</h2>
+</span></span></code></pre><h2 id="练习">练习</h2>
 <ol>
 <li>本地启动两个实例（不同端口），交替向它们发请求，确认无状态模式下结果一致</li>
 <li>发一个超过 1 MB 的请求体，确认返回 413</li>
 <li>在一个工具里 <code>time.Sleep(5 * time.Second)</code>，调用期间给进程发 SIGTERM，确认调用正常返回</li>
 </ol>
-<h2 id="heading-6">检查问题</h2>
+<h2 id="检查问题">检查问题</h2>
 <ol>
 <li>为什么无状态模式适合多副本部署？</li>
 <li>无状态模式放弃了什么能力？你的工具需要它吗？</li>
@@ -189,8 +201,46 @@ flowchart LR
   <a class="next" href="05-auth-audit.html"><span>下一篇</span>第 5 课：鉴权、身份与审计</a>
 </nav>
 </main>
+<nav class="toc" aria-label="本页目录">
+  <p class="toc-title">本页目录</p>
+  <ol>
+<li class="l2"><a href="#streamable-http-%e6%98%af%e4%bb%80%e4%b9%88">Streamable HTTP 是什么</a></li>
+<li class="l2"><a href="#%e6%9c%89%e7%8a%b6%e6%80%81%e8%bf%98%e6%98%af%e6%97%a0%e7%8a%b6%e6%80%81">有状态还是无状态</a></li>
+<li class="l2"><a href="#%e4%bb%a3%e7%a0%81">代码</a></li>
+<li class="l2"><a href="#%e4%bc%98%e9%9b%85%e9%80%80%e5%87%ba">优雅退出</a></li>
+<li class="l2"><a href="#%e5%90%8c%e4%b8%80%e4%b8%aa%e4%ba%8c%e8%bf%9b%e5%88%b6%e6%94%af%e6%8c%81%e4%b8%a4%e7%a7%8d%e4%bc%a0%e8%be%93">同一个二进制支持两种传输</a></li>
+<li class="l2"><a href="#%e7%94%a8-curl-%e9%aa%8c%e8%af%81">用 curl 验证</a></li>
+<li class="l2"><a href="#%e5%ae%b9%e5%99%a8%e5%8c%96">容器化</a></li>
+<li class="l2"><a href="#%e6%8e%a5%e5%85%a5-claude-code">接入 Claude Code</a></li>
+<li class="l2"><a href="#%e7%bb%83%e4%b9%a0">练习</a></li>
+<li class="l2"><a href="#%e6%a3%80%e6%9f%a5%e9%97%ae%e9%a2%98">检查问题</a></li>
+</ol>
+</nav>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
+<script>
+(function () {
+  var links = document.querySelectorAll("nav.toc a");
+  if (!links.length || !("IntersectionObserver" in window)) return;
+  var heads = [];
+  links.forEach(function (a) {
+    var h = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+    if (h) heads.push({ h: h, a: a });
+  });
+  function update() {
+    var cur = heads[0];
+    heads.forEach(function (x) { if (x.h.getBoundingClientRect().top <= 80) cur = x; });
+    heads.forEach(function (x) {
+      var on = x === cur;
+      x.a.classList.toggle("on", on);
+      if (on) x.a.setAttribute("aria-current", "true"); else x.a.removeAttribute("aria-current");
+    });
+  }
+  var io = new IntersectionObserver(update, { rootMargin: "0px 0px -75% 0px" });
+  heads.forEach(function (x) { io.observe(x.h); });
+  update();
+})();
+</script>
 <script type="module">
 import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;

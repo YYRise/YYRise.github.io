@@ -15,7 +15,7 @@
     <a href="../mpc/index.html">MPC 资料</a>
   </nav>
 </header>
-<div class="wrap">
+<div class="wrap has-toc">
 <aside>
   <details open>
     <summary>MCP 入门课程</summary>
@@ -35,9 +35,20 @@
 </aside>
 <main>
 <article>
-<h1 id="-6-">第 6 课：写操作要有人把关</h1>
+<h1 id="第-6-课写操作要有人把关">第 6 课：写操作要有人把关</h1>
+<details class="toc-inline"><summary>本页目录</summary><ol>
+<li class="l2"><a href="#%e6%8c%89%e9%a3%8e%e9%99%a9%e5%88%86%e4%b8%89%e7%ba%a7">按风险分三级</a></li>
+<li class="l2"><a href="#%e8%8d%89%e7%a8%bf%e5%b7%a5%e5%85%b7">草稿工具</a></li>
+<li class="l2"><a href="#%e7%94%b3%e8%af%b7%e5%b7%a5%e5%85%b7">申请工具</a></li>
+<li class="l2"><a href="#%e5%90%8d%e7%a7%b0%e5%92%8c%e6%8f%8f%e8%bf%b0%e8%a6%81%e8%af%b4%e5%ae%9e%e8%af%9d">名称和描述要说实话</a></li>
+<li class="l2"><a href="#%e9%ab%98%e9%a3%8e%e9%99%a9%e8%83%bd%e5%8a%9b%e6%a0%b9%e6%9c%ac%e4%b8%8d%e6%9a%b4%e9%9c%b2">高风险能力根本不暴露</a></li>
+<li class="l2"><a href="#%e5%b9%82%e7%ad%89%e9%94%ae">幂等键</a></li>
+<li class="l2"><a href="#%e5%ae%8c%e6%95%b4%e7%9a%84%e9%97%ad%e7%8e%af">完整的闭环</a></li>
+<li class="l2"><a href="#%e7%bb%83%e4%b9%a0">练习</a></li>
+<li class="l2"><a href="#%e6%a3%80%e6%9f%a5%e9%97%ae%e9%a2%98">检查问题</a></li>
+</ol></details>
 <p>只读工具出错，最坏的结果是模型答错了。写工具出错，数据就真的变了。而模型会犯错，也可能被输入里的恶意内容诱导（第 7 课）。所以写操作的设计目标是：<strong>即使模型做了错误的调用，也不会直接造成损失。</strong></p>
-<h2 id="heading">按风险分三级</h2>
+<h2 id="按风险分三级">按风险分三级</h2>
 <table>
 <thead>
 <tr>
@@ -78,7 +89,7 @@ flowchart LR
 </pre>
 <p>把自己业务里的每个操作归到这三级里，是设计 MCP server 时最重要的一步。拿不准时归到更高的一级。</p>
 <p>这种&quot;人在环路中&quot;（human in the loop）的做法依赖一个前提：<strong>确认和审批发生在 AI 接触不到的地方</strong>，比如你自己的应用界面或管理后台。如果&quot;确认&quot;也是一个 MCP 工具，那它就什么也没拦住。</p>
-<h2 id="heading-1">草稿工具</h2>
+<h2 id="草稿工具">草稿工具</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">CreateDraftArgs</span> <span class="kd">struct</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Title</span>          <span class="kt">string</span> <span class="s">`json:&#34;title&#34; jsonschema:&#34;note title, at most 100 characters&#34;`</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Body</span>           <span class="kt">string</span> <span class="s">`json:&#34;body&#34; jsonschema:&#34;note body in plain text&#34;`</span>
@@ -103,7 +114,7 @@ flowchart LR
 </span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">n</span><span class="p">,</span> <span class="kc">nil</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
 </span></span></code></pre><p>返回的笔记里 <code>status</code> 是 <code>draft</code>。模型从返回值就能知道这条笔记还没有发布，并如实告诉用户。</p>
-<h2 id="heading-2">申请工具</h2>
+<h2 id="申请工具">申请工具</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">DeleteRequest</span> <span class="kd">struct</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">ID</span>     <span class="kt">string</span> <span class="s">`json:&#34;id&#34;`</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">NoteID</span> <span class="kt">string</span> <span class="s">`json:&#34;note_id&#34;`</span>
@@ -117,7 +128,7 @@ flowchart LR
 </span></span><span class="line"><span class="cl">	<span class="nx">IdempotencyKey</span> <span class="kt">string</span> <span class="s">`json:&#34;idempotency_key&#34; jsonschema:&#34;unique key for this request; reuse the same key when retrying&#34;`</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
 </span></span></code></pre><p>这个工具做的事情只是往后台写一条&quot;待审批的删除申请&quot;。<code>reason</code> 是必填的，因为审批的人需要知道为什么。</p>
-<h2 id="heading-3">名称和描述要说实话</h2>
+<h2 id="名称和描述要说实话">名称和描述要说实话</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">mcp</span><span class="p">.</span><span class="nf">AddTool</span><span class="p">(</span><span class="nx">s</span><span class="p">,</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Tool</span><span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Name</span><span class="p">:</span>        <span class="s">&#34;create_note_draft&#34;</span><span class="p">,</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Description</span><span class="p">:</span> <span class="s">&#34;Create a note as a draft. Drafts are not published until a human publishes them in the app.&#34;</span><span class="p">,</span>
@@ -130,14 +141,14 @@ flowchart LR
 </span></span><span class="line"><span class="cl"><span class="p">},</span> <span class="nx">h</span><span class="p">.</span><span class="nx">requestDelete</span><span class="p">)</span>
 </span></span></code></pre><p>工具叫 <code>request_note_deletion</code> 而不是 <code>delete_note</code>。如果名字是 <code>delete_note</code>，模型会告诉用户&quot;已经删除了&quot;，而实际上并没有。<strong>名称和描述必须准确反映工具真正做了什么</strong>，模型对用户说的话就是从这里来的。</p>
 <p><code>DestructiveHint</code> 的默认值是 <code>true</code>，所以非破坏性的写工具要显式设成 <code>false</code>（<code>no := false</code>）。</p>
-<h2 id="heading-4">高风险能力根本不暴露</h2>
+<h2 id="高风险能力根本不暴露">高风险能力根本不暴露</h2>
 <p>回看第 3 课的 <code>Backend</code> 接口：里面没有 <code>DeleteNote</code>，也没有 <code>PublishNote</code>。这比&quot;有这个工具，但加一层检查&quot;可靠得多：</p>
 <ul>
 <li>检查可能有漏洞，不存在的东西不会</li>
 <li>评审时只要看一眼接口，就能确认 AI 的能力边界</li>
 </ul>
 <p>最理想的情况是后台专门为 MCP 层提供一组受限的接口或一个受限的账号，这样即使 MCP 层的代码有 bug，后台也会拒绝越权的操作。</p>
-<h2 id="heading-5">幂等键</h2>
+<h2 id="幂等键">幂等键</h2>
 <p>网络会超时，模型会重试。没有幂等保护的话，一次&quot;创建草稿&quot;可能变成三条重复的草稿。</p>
 <p>做法是让调用方为每一次<strong>意图</strong>生成一个唯一的键，重试时使用同一个键：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="p">(</span><span class="nx">m</span> <span class="o">*</span><span class="nx">Memory</span><span class="p">)</span> <span class="nf">CreateDraft</span><span class="p">(</span><span class="nx">_</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">idemKey</span><span class="p">,</span> <span class="nx">title</span><span class="p">,</span> <span class="nx">body</span> <span class="kt">string</span><span class="p">)</span> <span class="p">(</span><span class="nx">Note</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
@@ -174,7 +185,7 @@ sequenceDiagram
   S--&gt;&gt;M: 草稿 n1
   Note over M,B: 最终只有一条草稿
 </pre>
-<h2 id="heading-6">完整的闭环</h2>
+<h2 id="完整的闭环">完整的闭环</h2>
 <pre class="mermaid">
 sequenceDiagram
   participant U as 用户
@@ -191,13 +202,13 @@ sequenceDiagram
   R-&gt;&gt;B: 在应用里查看申请并批准
   B-&gt;&gt;B: 执行删除，记录审批人
 </pre>
-<h2 id="heading-7">练习</h2>
+<h2 id="练习">练习</h2>
 <ol>
 <li>实现 <code>request_note_deletion</code>，确认调用之后笔记仍然存在</li>
 <li>用同一个幂等键调用两次 <code>create_note_draft</code>，确认只有一条草稿</li>
 <li>把你自己业务里的操作列出来，逐个归到三级里，并说明理由</li>
 </ol>
-<h2 id="heading-8">检查问题</h2>
+<h2 id="检查问题">检查问题</h2>
 <ol>
 <li>为什么&quot;确认&quot;这一步不能做成 MCP 工具？</li>
 <li>为什么工具要叫 <code>request_note_deletion</code> 而不是 <code>delete_note</code>？</li>
@@ -210,8 +221,45 @@ sequenceDiagram
   <a class="next" href="07-security.html"><span>下一篇</span>第 7 课：安全专题</a>
 </nav>
 </main>
+<nav class="toc" aria-label="本页目录">
+  <p class="toc-title">本页目录</p>
+  <ol>
+<li class="l2"><a href="#%e6%8c%89%e9%a3%8e%e9%99%a9%e5%88%86%e4%b8%89%e7%ba%a7">按风险分三级</a></li>
+<li class="l2"><a href="#%e8%8d%89%e7%a8%bf%e5%b7%a5%e5%85%b7">草稿工具</a></li>
+<li class="l2"><a href="#%e7%94%b3%e8%af%b7%e5%b7%a5%e5%85%b7">申请工具</a></li>
+<li class="l2"><a href="#%e5%90%8d%e7%a7%b0%e5%92%8c%e6%8f%8f%e8%bf%b0%e8%a6%81%e8%af%b4%e5%ae%9e%e8%af%9d">名称和描述要说实话</a></li>
+<li class="l2"><a href="#%e9%ab%98%e9%a3%8e%e9%99%a9%e8%83%bd%e5%8a%9b%e6%a0%b9%e6%9c%ac%e4%b8%8d%e6%9a%b4%e9%9c%b2">高风险能力根本不暴露</a></li>
+<li class="l2"><a href="#%e5%b9%82%e7%ad%89%e9%94%ae">幂等键</a></li>
+<li class="l2"><a href="#%e5%ae%8c%e6%95%b4%e7%9a%84%e9%97%ad%e7%8e%af">完整的闭环</a></li>
+<li class="l2"><a href="#%e7%bb%83%e4%b9%a0">练习</a></li>
+<li class="l2"><a href="#%e6%a3%80%e6%9f%a5%e9%97%ae%e9%a2%98">检查问题</a></li>
+</ol>
+</nav>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
+<script>
+(function () {
+  var links = document.querySelectorAll("nav.toc a");
+  if (!links.length || !("IntersectionObserver" in window)) return;
+  var heads = [];
+  links.forEach(function (a) {
+    var h = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+    if (h) heads.push({ h: h, a: a });
+  });
+  function update() {
+    var cur = heads[0];
+    heads.forEach(function (x) { if (x.h.getBoundingClientRect().top <= 80) cur = x; });
+    heads.forEach(function (x) {
+      var on = x === cur;
+      x.a.classList.toggle("on", on);
+      if (on) x.a.setAttribute("aria-current", "true"); else x.a.removeAttribute("aria-current");
+    });
+  }
+  var io = new IntersectionObserver(update, { rootMargin: "0px 0px -75% 0px" });
+  heads.forEach(function (x) { io.observe(x.h); });
+  update();
+})();
+</script>
 <script type="module">
 import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;

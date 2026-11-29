@@ -15,7 +15,7 @@
     <a href="../mpc/index.html">MPC 资料</a>
   </nav>
 </header>
-<div class="wrap">
+<div class="wrap has-toc">
 <aside>
   <details open>
     <summary>MCP 入门课程</summary>
@@ -35,9 +35,20 @@
 </aside>
 <main>
 <article>
-<h1 id="-2--tools">第 2 课：深入 Tools</h1>
+<h1 id="第-2-课深入-tools">第 2 课：深入 Tools</h1>
+<details class="toc-inline"><summary>本页目录</summary><ol>
+<li class="l2"><a href="#%e7%94%a8-struct-%e5%ae%9a%e4%b9%89-schema">用 struct 定义 schema</a></li>
+<li class="l2"><a href="#%e4%b8%a4%e7%b1%bb%e9%94%99%e8%af%af">两类错误</a></li>
+<li class="l2"><a href="#%e5%ae%8c%e6%95%b4%e7%9a%84-list-notes">完整的 list_notes</a></li>
+<li class="l3"><a href="#%e5%88%97%e8%a1%a8%e5%bf%85%e9%a1%bb%e5%88%86%e9%a1%b5">列表必须分页</a></li>
+<li class="l3"><a href="#%e5%88%97%e8%a1%a8%e5%8f%aa%e8%bf%94%e5%9b%9e%e6%91%98%e8%a6%81">列表只返回摘要</a></li>
+<li class="l3"><a href="#%e7%a9%ba%e5%88%97%e8%a1%a8%e4%b8%8d%e6%98%af-null">空列表不是 null</a></li>
+<li class="l2"><a href="#%e5%b7%a5%e5%85%b7%e7%9a%84%e5%90%8d%e7%a7%b0%e5%92%8c%e6%8f%8f%e8%bf%b0">工具的名称和描述</a></li>
+<li class="l2"><a href="#%e7%bb%83%e4%b9%a0">练习</a></li>
+<li class="l2"><a href="#%e6%a3%80%e6%9f%a5%e9%97%ae%e9%a2%98">检查问题</a></li>
+</ol></details>
 <p>工具的质量几乎完全取决于三件事：<strong>schema 怎么定义、出错时返回什么、描述怎么写</strong>。这一课用 <code>list_notes</code> 和 <code>get_note</code> 把三件事讲清楚。</p>
-<h2 id="-struct--schema">用 struct 定义 schema</h2>
+<h2 id="用-struct-定义-schema">用 struct 定义 schema</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">ListNotesArgs</span> <span class="kd">struct</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Cursor</span> <span class="kt">string</span> <span class="s">`json:&#34;cursor,omitempty&#34; jsonschema:&#34;opaque cursor from a previous call; omit for the first page&#34;`</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Limit</span>  <span class="kt">int</span>    <span class="s">`json:&#34;limit,omitempty&#34; jsonschema:&#34;page size, 1-50, default 20&#34;`</span>
@@ -63,7 +74,7 @@
 </ul>
 <p>在 Inspector 里点 List Tools 可以看到最终生成的 schema，写完工具后务必看一眼。</p>
 <p><strong>输出也要定义类型</strong>。有了输出 schema，结果会同时以两种形式返回：<code>structuredContent</code>（结构化 JSON，供程序使用）和 <code>content</code>（同一份 JSON 的文本，供模型阅读）。</p>
-<h2 id="heading">两类错误</h2>
+<h2 id="两类错误">两类错误</h2>
 <p>这是 MCP 里最容易混淆的地方。</p>
 <table>
 <thead>
@@ -122,7 +133,7 @@ flowchart TD
 </span></span><span class="line"><span class="cl"><span class="c1">// Good: says what went wrong and what to do next.
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;note not found: call list_notes to see valid ids&#34;</span><span class="p">)</span>
 </span></span></code></pre><p>好的错误信息要回答两个问题：出了什么问题，下一步该怎么办（换参数重试、换一个工具，还是放弃并告诉用户）。</p>
-<h2 id="-list-notes">完整的 list_notes</h2>
+<h2 id="完整的-list-notes">完整的 list_notes</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="p">(</span><span class="nx">h</span> <span class="nx">handlers</span><span class="p">)</span> <span class="nf">listNotes</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">req</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolRequest</span><span class="p">,</span> <span class="nx">a</span> <span class="nx">ListNotesArgs</span><span class="p">)</span> <span class="p">(</span><span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolResult</span><span class="p">,</span> <span class="nx">ListNotesResult</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">owner</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nf">ownerOf</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">req</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
@@ -154,18 +165,18 @@ flowchart TD
 </span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">out</span><span class="p">,</span> <span class="kc">nil</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
 </span></span></code></pre><p><code>ownerOf</code>（调用者是谁）在第 5 课讲，<code>h.b</code>（业务后台）和 <code>toolError</code> 在第 3 课讲。这里先看三个设计点。</p>
-<h3 id="heading-1">列表必须分页</h3>
+<h3 id="列表必须分页">列表必须分页</h3>
 <p>工具的返回值会原样进入模型的上下文。一次返回几千条记录，既浪费上下文，也会让模型抓不住重点。所以：</p>
 <ul>
 <li>给 <code>limit</code> 设上限，并设一个合理的默认值</li>
 <li>返回 <code>total</code>，让模型知道还有多少</li>
 <li>用游标翻页。游标对模型应当是<strong>不透明</strong>的：只告诉它&quot;原样传回来&quot;，不要让它自己计算</li>
 </ul>
-<h3 id="heading-2">列表只返回摘要</h3>
+<h3 id="列表只返回摘要">列表只返回摘要</h3>
 <p><code>list_notes</code> 只返回 id、标题和状态，正文要用 <code>get_note</code> 单独读取。原则是：<strong>每个工具只返回完成下一步决策所需的最少信息</strong>。</p>
-<h3 id="-null">空列表不是 null</h3>
+<h3 id="空列表不是-null">空列表不是 null</h3>
 <p>注意 <code>make([]NoteSummary, 0, ...)</code>。Go 里 nil 切片序列化成 <code>null</code>，会违反输出 schema 里&quot;<code>notes</code> 是数组&quot;的约定。</p>
-<h2 id="heading-3">工具的名称和描述</h2>
+<h2 id="工具的名称和描述">工具的名称和描述</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">mcp</span><span class="p">.</span><span class="nf">AddTool</span><span class="p">(</span><span class="nx">s</span><span class="p">,</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Tool</span><span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Name</span><span class="p">:</span>        <span class="s">&#34;list_notes&#34;</span><span class="p">,</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Description</span><span class="p">:</span> <span class="s">&#34;List the caller&#39;s notes (id, title, status), newest id last. Returns one page; follow next_cursor for more. Use get_note to read a body.&#34;</span><span class="p">,</span>
@@ -177,13 +188,13 @@ flowchart TD
 <li><strong>Annotations</strong>：给宿主的提示。<code>ReadOnlyHint: true</code> 表示不修改任何东西，宿主可以据此决定是否需要用户确认。它只是提示，<strong>不是安全机制</strong>，真正的限制必须在 server 里实现</li>
 </ul>
 <p>工具数量也要克制。工具越多，模型选错的概率越高。宁可提供 5 个边界清晰的工具，也不要把后台的 50 个接口一一对应地暴露出来。</p>
-<h2 id="heading-4">练习</h2>
+<h2 id="练习">练习</h2>
 <ol>
 <li>实现 <code>get_note</code>：输入 id，返回完整的笔记</li>
 <li>在 Claude Code 里问&quot;我的第 100 条笔记是什么&quot;，观察模型拿到 <code>note not found</code> 之后做了什么</li>
 <li>把错误信息改成只有 <code>not found</code>，再问一次，对比模型的行为</li>
 </ol>
-<h2 id="heading-5">检查问题</h2>
+<h2 id="检查问题">检查问题</h2>
 <ol>
 <li>处理函数返回 <code>error</code> 之后，模型会看到什么？</li>
 <li>为什么列表工具要分页，而且只返回摘要？</li>
@@ -196,8 +207,45 @@ flowchart TD
   <a class="next" href="03-backend.html"><span>下一篇</span>第 3 课：对接业务后台</a>
 </nav>
 </main>
+<nav class="toc" aria-label="本页目录">
+  <p class="toc-title">本页目录</p>
+  <ol>
+<li class="l2"><a href="#%e7%94%a8-struct-%e5%ae%9a%e4%b9%89-schema">用 struct 定义 schema</a></li>
+<li class="l2"><a href="#%e4%b8%a4%e7%b1%bb%e9%94%99%e8%af%af">两类错误</a></li>
+<li class="l2"><a href="#%e5%ae%8c%e6%95%b4%e7%9a%84-list-notes">完整的 list_notes</a></li>
+<li class="l3"><a href="#%e5%88%97%e8%a1%a8%e5%bf%85%e9%a1%bb%e5%88%86%e9%a1%b5">列表必须分页</a></li>
+<li class="l3"><a href="#%e5%88%97%e8%a1%a8%e5%8f%aa%e8%bf%94%e5%9b%9e%e6%91%98%e8%a6%81">列表只返回摘要</a></li>
+<li class="l3"><a href="#%e7%a9%ba%e5%88%97%e8%a1%a8%e4%b8%8d%e6%98%af-null">空列表不是 null</a></li>
+<li class="l2"><a href="#%e5%b7%a5%e5%85%b7%e7%9a%84%e5%90%8d%e7%a7%b0%e5%92%8c%e6%8f%8f%e8%bf%b0">工具的名称和描述</a></li>
+<li class="l2"><a href="#%e7%bb%83%e4%b9%a0">练习</a></li>
+<li class="l2"><a href="#%e6%a3%80%e6%9f%a5%e9%97%ae%e9%a2%98">检查问题</a></li>
+</ol>
+</nav>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
+<script>
+(function () {
+  var links = document.querySelectorAll("nav.toc a");
+  if (!links.length || !("IntersectionObserver" in window)) return;
+  var heads = [];
+  links.forEach(function (a) {
+    var h = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+    if (h) heads.push({ h: h, a: a });
+  });
+  function update() {
+    var cur = heads[0];
+    heads.forEach(function (x) { if (x.h.getBoundingClientRect().top <= 80) cur = x; });
+    heads.forEach(function (x) {
+      var on = x === cur;
+      x.a.classList.toggle("on", on);
+      if (on) x.a.setAttribute("aria-current", "true"); else x.a.removeAttribute("aria-current");
+    });
+  }
+  var io = new IntersectionObserver(update, { rootMargin: "0px 0px -75% 0px" });
+  heads.forEach(function (x) { io.observe(x.h); });
+  update();
+})();
+</script>
 <script type="module">
 import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;

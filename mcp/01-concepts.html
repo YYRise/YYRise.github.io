@@ -15,7 +15,7 @@
     <a href="../mpc/index.html">MPC 资料</a>
   </nav>
 </header>
-<div class="wrap">
+<div class="wrap has-toc">
 <aside>
   <details open>
     <summary>MCP 入门课程</summary>
@@ -35,13 +35,25 @@
 </aside>
 <main>
 <article>
-<h1 id="-1--server">第 1 课：核心概念与第一个 server</h1>
-<h2 id="mcp-">MCP 解决什么问题</h2>
+<h1 id="第-1-课核心概念与第一个-server">第 1 课：核心概念与第一个 server</h1>
+<details class="toc-inline"><summary>本页目录</summary><ol>
+<li class="l2"><a href="#mcp-%e8%a7%a3%e5%86%b3%e4%bb%80%e4%b9%88%e9%97%ae%e9%a2%98">MCP 解决什么问题</a></li>
+<li class="l2"><a href="#%e4%b8%89%e4%b8%aa%e8%a7%92%e8%89%b2">三个角色</a></li>
+<li class="l2"><a href="#%e4%b8%89%e7%b1%bb%e8%83%bd%e5%8a%9b">三类能力</a></li>
+<li class="l2"><a href="#%e5%ba%95%e5%b1%82json-rpc-20">底层：JSON-RPC 2.0</a></li>
+<li class="l2"><a href="#%e4%b8%a4%e7%a7%8d%e4%bc%a0%e8%be%93%e6%96%b9%e5%bc%8f">两种传输方式</a></li>
+<li class="l2"><a href="#%e5%8d%8f%e8%ae%ae%e7%89%88%e6%9c%ac">协议版本</a></li>
+<li class="l2"><a href="#%e5%8a%a8%e6%89%8bhello-%e5%b7%a5%e5%85%b7">动手：hello 工具</a></li>
+<li class="l2"><a href="#%e8%b0%83%e8%af%95inspector">调试：Inspector</a></li>
+<li class="l2"><a href="#%e6%8e%a5%e5%85%a5-claude-code">接入 Claude Code</a></li>
+<li class="l2"><a href="#%e6%a3%80%e6%9f%a5%e9%97%ae%e9%a2%98">检查问题</a></li>
+</ol></details>
+<h2 id="mcp-解决什么问题">MCP 解决什么问题</h2>
 <p>没有 MCP 时，每个 AI 应用要接入每个外部系统，都得单独写一套集成：M 个应用乘以 N 个系统。MCP 定义了一套统一的协议，系统只需要实现一次 server，所有支持 MCP 的应用都能用。</p>
 <blockquote>
 <p><strong>比喻</strong>：MCP 之于 AI 应用，类似 USB 之于电脑。设备厂商不用为每个品牌的电脑单独做接口。</p>
 </blockquote>
-<h2 id="heading">三个角色</h2>
+<h2 id="三个角色">三个角色</h2>
 <table>
 <thead>
 <tr>
@@ -107,7 +119,7 @@ sequenceDiagram
   H--&gt;&gt;U: 用自然语言回答
 </pre>
 <p>要点：<strong>决定调用哪个工具、传什么参数的是模型</strong>，它唯一的依据是你写的工具名、描述和参数 schema。这三样东西就是你给模型的&quot;接口文档&quot;。</p>
-<h2 id="heading-1">三类能力</h2>
+<h2 id="三类能力">三类能力</h2>
 <table>
 <thead>
 <tr>
@@ -139,12 +151,12 @@ sequenceDiagram
 </tbody>
 </table>
 <p>绝大多数 server 只需要 Tools，本课程也只讲 Tools。</p>
-<h2 id="json-rpc-20">底层：JSON-RPC 2.0</h2>
+<h2 id="底层json-rpc-20">底层：JSON-RPC 2.0</h2>
 <p>MCP 的消息格式是 JSON-RPC 2.0。一次工具调用在线路上是这样的：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span><span class="nt">&#34;jsonrpc&#34;</span><span class="p">:</span><span class="s2">&#34;2.0&#34;</span><span class="p">,</span><span class="nt">&#34;id&#34;</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span><span class="nt">&#34;method&#34;</span><span class="p">:</span><span class="s2">&#34;tools/call&#34;</span><span class="p">,</span><span class="nt">&#34;params&#34;</span><span class="p">:{</span><span class="nt">&#34;name&#34;</span><span class="p">:</span><span class="s2">&#34;hello&#34;</span><span class="p">,</span><span class="nt">&#34;arguments&#34;</span><span class="p">:{</span><span class="nt">&#34;name&#34;</span><span class="p">:</span><span class="s2">&#34;Gopher&#34;</span><span class="p">}}}</span>
 </span></span></code></pre><pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span><span class="nt">&#34;jsonrpc&#34;</span><span class="p">:</span><span class="s2">&#34;2.0&#34;</span><span class="p">,</span><span class="nt">&#34;id&#34;</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span><span class="nt">&#34;result&#34;</span><span class="p">:{</span><span class="nt">&#34;content&#34;</span><span class="p">:[{</span><span class="nt">&#34;type&#34;</span><span class="p">:</span><span class="s2">&#34;text&#34;</span><span class="p">,</span><span class="nt">&#34;text&#34;</span><span class="p">:</span><span class="s2">&#34;{\&#34;greeting\&#34;:\&#34;Hello, Gopher!\&#34;}&#34;</span><span class="p">}],</span><span class="nt">&#34;structuredContent&#34;</span><span class="p">:{</span><span class="nt">&#34;greeting&#34;</span><span class="p">:</span><span class="s2">&#34;Hello, Gopher!&#34;</span><span class="p">}}}</span>
 </span></span></code></pre><p>平时由 SDK 处理这一层，你不用手写。但调试时能看懂它很有用。</p>
-<h2 id="heading-2">两种传输方式</h2>
+<h2 id="两种传输方式">两种传输方式</h2>
 <table>
 <thead>
 <tr>
@@ -180,7 +192,7 @@ flowchart LR
   end
 </pre>
 <p>先用 stdio 学，第 4 课再换成 HTTP。</p>
-<h2 id="heading-3">协议版本</h2>
+<h2 id="协议版本">协议版本</h2>
 <p>MCP 规范用日期做版本号。目前要知道两代：</p>
 <ul>
 <li><strong><code>2025-11-25</code> 及更早</strong>：客户端连上后先做一次 <code>initialize</code> 握手，协商版本和能力，之后才能发其他请求。连接是有状态的</li>
@@ -212,7 +224,7 @@ sequenceDiagram
   S--&gt;&gt;C: result
   Note over C,S: 没有握手，没有会话，任何副本都能处理
 </pre>
-<h2 id="hello-">动手：hello 工具</h2>
+<h2 id="动手hello-工具">动手：hello 工具</h2>
 <p>新建项目并引入 SDK：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">mkdir mcp-notes <span class="o">&amp;&amp;</span> <span class="nb">cd</span> mcp-notes
 </span></span><span class="line"><span class="cl">go mod init mcp-notes
@@ -261,16 +273,16 @@ sequenceDiagram
 <blockquote>
 <p><strong>stdio 的头号坑</strong>：标准输出是协议通道。任何 <code>fmt.Println</code> 都会破坏协议，日志必须写到标准错误。<code>log</code> 包默认写标准错误，所以是安全的。</p>
 </blockquote>
-<h2 id="inspector">调试：Inspector</h2>
+<h2 id="调试inspector">调试：Inspector</h2>
 <p>Inspector 是官方的调试界面，可以不经过模型，直接查看和调用工具：</p>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">go build -o bin/hello ./cmd/hello
 </span></span><span class="line"><span class="cl">npx @modelcontextprotocol/inspector ./bin/hello
 </span></span></code></pre><p>浏览器打开后，在 Tools 页点 List Tools，能看到 <code>hello</code> 和 SDK 生成的 schema；填入 name 再点 Run Tool，能看到返回值。</p>
-<h2 id="-claude-code">接入 Claude Code</h2>
+<h2 id="接入-claude-code">接入 Claude Code</h2>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">claude mcp add hello -- /绝对路径/mcp-notes/bin/hello
 </span></span></code></pre><p>然后启动 Claude Code，输入 <code>/mcp</code> 确认 server 已连接，再说一句&quot;用 hello 工具跟 Gopher 打个招呼&quot;。</p>
 <p>改了代码之后要重新 <code>go build</code>，并让客户端重新连接 server。</p>
-<h2 id="heading-4">检查问题</h2>
+<h2 id="检查问题">检查问题</h2>
 <ol>
 <li>Host、Client、Server 分别是什么？你要写的是哪一个？</li>
 <li>模型根据什么决定调用哪个工具？</li>
@@ -283,8 +295,46 @@ sequenceDiagram
   <a class="next" href="02-tools.html"><span>下一篇</span>第 2 课：深入 Tools</a>
 </nav>
 </main>
+<nav class="toc" aria-label="本页目录">
+  <p class="toc-title">本页目录</p>
+  <ol>
+<li class="l2"><a href="#mcp-%e8%a7%a3%e5%86%b3%e4%bb%80%e4%b9%88%e9%97%ae%e9%a2%98">MCP 解决什么问题</a></li>
+<li class="l2"><a href="#%e4%b8%89%e4%b8%aa%e8%a7%92%e8%89%b2">三个角色</a></li>
+<li class="l2"><a href="#%e4%b8%89%e7%b1%bb%e8%83%bd%e5%8a%9b">三类能力</a></li>
+<li class="l2"><a href="#%e5%ba%95%e5%b1%82json-rpc-20">底层：JSON-RPC 2.0</a></li>
+<li class="l2"><a href="#%e4%b8%a4%e7%a7%8d%e4%bc%a0%e8%be%93%e6%96%b9%e5%bc%8f">两种传输方式</a></li>
+<li class="l2"><a href="#%e5%8d%8f%e8%ae%ae%e7%89%88%e6%9c%ac">协议版本</a></li>
+<li class="l2"><a href="#%e5%8a%a8%e6%89%8bhello-%e5%b7%a5%e5%85%b7">动手：hello 工具</a></li>
+<li class="l2"><a href="#%e8%b0%83%e8%af%95inspector">调试：Inspector</a></li>
+<li class="l2"><a href="#%e6%8e%a5%e5%85%a5-claude-code">接入 Claude Code</a></li>
+<li class="l2"><a href="#%e6%a3%80%e6%9f%a5%e9%97%ae%e9%a2%98">检查问题</a></li>
+</ol>
+</nav>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
+<script>
+(function () {
+  var links = document.querySelectorAll("nav.toc a");
+  if (!links.length || !("IntersectionObserver" in window)) return;
+  var heads = [];
+  links.forEach(function (a) {
+    var h = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+    if (h) heads.push({ h: h, a: a });
+  });
+  function update() {
+    var cur = heads[0];
+    heads.forEach(function (x) { if (x.h.getBoundingClientRect().top <= 80) cur = x; });
+    heads.forEach(function (x) {
+      var on = x === cur;
+      x.a.classList.toggle("on", on);
+      if (on) x.a.setAttribute("aria-current", "true"); else x.a.removeAttribute("aria-current");
+    });
+  }
+  var io = new IntersectionObserver(update, { rootMargin: "0px 0px -75% 0px" });
+  heads.forEach(function (x) { io.observe(x.h); });
+  update();
+})();
+</script>
 <script type="module">
 import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
 const dark = matchMedia("(prefers-color-scheme: dark)").matches;

@@ -15,7 +15,7 @@
     <a href="../mpc/index.html">MPC 资料</a>
   </nav>
 </header>
-<div class="wrap">
+<div class="wrap has-toc">
 <aside>
   <details open>
     <summary>MCP 入门课程</summary>
@@ -35,10 +35,16 @@
 </aside>
 <main>
 <article>
-<h1 id="mcp-">MCP 入门课程</h1>
+<h1 id="mcp-入门课程">MCP 入门课程</h1>
+<details class="toc-inline"><summary>本页目录</summary><ol>
+<li class="l2"><a href="#%e8%af%be%e7%a8%8b%e5%ae%89%e6%8e%92">课程安排</a></li>
+<li class="l2"><a href="#%e8%b4%af%e7%a9%bf%e5%85%a8%e8%af%be%e7%9a%84%e4%be%8b%e5%ad%90">贯穿全课的例子</a></li>
+<li class="l2"><a href="#%e7%8e%af%e5%a2%83%e4%b8%8e%e7%89%88%e6%9c%ac">环境与版本</a></li>
+<li class="l2"><a href="#%e6%80%8e%e4%b9%88%e5%ad%a6">怎么学</a></li>
+</ol></details>
 <p>MCP（Model Context Protocol，模型上下文协议）是 AI 应用和外部系统之间的一套开放协议。你把自己的服务包装成一个 <strong>MCP server</strong>，Claude Code、Claude Desktop、各种 IDE 插件这类 AI 应用就能发现并调用它提供的工具。</p>
 <p>这套课程面向<strong>没做过 MCP、但熟悉 Go 后端开发</strong>的工程师。学完后你能独立写出一个可以部署到线上、带鉴权和审计、写操作有人把关的 MCP 服务。</p>
-<h2 id="heading">课程安排</h2>
+<h2 id="课程安排">课程安排</h2>
 <table>
 <thead>
 <tr>
@@ -95,7 +101,7 @@
 </tr>
 </tbody>
 </table>
-<h2 id="heading-1">贯穿全课的例子</h2>
+<h2 id="贯穿全课的例子">贯穿全课的例子</h2>
 <p>所有课程围绕同一个小项目：一个<strong>笔记服务</strong>的 MCP server。它有四个工具：</p>
 <ul>
 <li><code>list_notes</code>、<code>get_note</code>：只读</li>
@@ -103,7 +109,7 @@
 <li><code>request_note_deletion</code>：高风险操作，AI 只能提交删除申请，不能真的删除</li>
 </ul>
 <p>选笔记是因为业务足够简单，注意力可以放在 MCP 本身。把&quot;笔记&quot;换成你自己的业务对象，结构是一样的。</p>
-<h2 id="heading-2">环境与版本</h2>
+<h2 id="环境与版本">环境与版本</h2>
 <ul>
 <li>Go 1.24 或更新</li>
 <li>官方 Go SDK：<code>github.com/modelcontextprotocol/go-sdk</code>。课程里的代码在 <strong>v1.8.0</strong> 上编译并运行过</li>
@@ -111,7 +117,7 @@
 <li>一个 MCP 客户端，课程用 Claude Code</li>
 </ul>
 <p>SDK 和协议都在快速演进。遇到课程和实际行为不一致时，以 SDK 源码和 <a href="https://pkg.go.dev/github.com/modelcontextprotocol/go-sdk/mcp">pkg.go.dev 上的文档</a>为准。</p>
-<h2 id="heading-3">怎么学</h2>
+<h2 id="怎么学">怎么学</h2>
 <ol>
 <li><strong>一次一课</strong>，每课末尾有检查问题，答不上来就回头再看</li>
 <li><strong>代码自己敲</strong>：课程给出完整代码是为了让你能对照，不是让你复制</li>
@@ -124,8 +130,40 @@
   <a class="next" href="01-concepts.html"><span>下一篇</span>第 1 课：核心概念与第一个 server</a>
 </nav>
 </main>
+<nav class="toc" aria-label="本页目录">
+  <p class="toc-title">本页目录</p>
+  <ol>
+<li class="l2"><a href="#%e8%af%be%e7%a8%8b%e5%ae%89%e6%8e%92">课程安排</a></li>
+<li class="l2"><a href="#%e8%b4%af%e7%a9%bf%e5%85%a8%e8%af%be%e7%9a%84%e4%be%8b%e5%ad%90">贯穿全课的例子</a></li>
+<li class="l2"><a href="#%e7%8e%af%e5%a2%83%e4%b8%8e%e7%89%88%e6%9c%ac">环境与版本</a></li>
+<li class="l2"><a href="#%e6%80%8e%e4%b9%88%e5%ad%a6">怎么学</a></li>
+</ol>
+</nav>
 </div>
 <footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
+<script>
+(function () {
+  var links = document.querySelectorAll("nav.toc a");
+  if (!links.length || !("IntersectionObserver" in window)) return;
+  var heads = [];
+  links.forEach(function (a) {
+    var h = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+    if (h) heads.push({ h: h, a: a });
+  });
+  function update() {
+    var cur = heads[0];
+    heads.forEach(function (x) { if (x.h.getBoundingClientRect().top <= 80) cur = x; });
+    heads.forEach(function (x) {
+      var on = x === cur;
+      x.a.classList.toggle("on", on);
+      if (on) x.a.setAttribute("aria-current", "true"); else x.a.removeAttribute("aria-current");
+    });
+  }
+  var io = new IntersectionObserver(update, { rootMargin: "0px 0px -75% 0px" });
+  heads.forEach(function (x) { io.observe(x.h); });
+  update();
+})();
+</script>
 
 </body>
 </html>
