@@ -33,7 +33,7 @@
 <li class="l2"><a href="#1-%e5%85%88%e6%90%9e%e6%b8%85%e6%a5%9a%e5%ae%83%e8%a7%a3%e5%86%b3%e4%bb%80%e4%b9%88%e9%97%ae%e9%a2%98">1. 先搞清楚：它解决什么问题</a></li>
 <li class="l3"><a href="#11-%e4%b8%80%e4%b8%aa%e5%b8%b8%e8%a7%81%e5%9c%ba%e6%99%af">1.1 一个常见场景</a></li>
 <li class="l3"><a href="#12-kdf-%e5%88%86%e4%b8%a4%e5%a4%a7%e7%b1%bb%e7%94%a8%e9%94%99%e4%ba%86%e4%bb%a3%e4%bb%b7%e5%be%88%e5%a4%a7">1.2 KDF 分两大类，用错了代价很大</a></li>
-<li class="l3"><a href="#13-%e7%86%b5%e6%98%af%e4%bb%80%e4%b9%88">1.3 熵是什么</a></li>
+<li class="l3"><a href="#13-%e7%86%b5%e5%92%8c%e9%ab%98%e7%86%b5">1.3 熵和&#34;高熵&#34;</a></li>
 <li class="l2"><a href="#2-%e5%89%8d%e7%bd%ae%e7%9f%a5%e8%af%86%e5%93%88%e5%b8%8c%e5%92%8c-hmac">2. 前置知识：哈希和 HMAC</a></li>
 <li class="l3"><a href="#21-%e5%93%88%e5%b8%8c">2.1 哈希</a></li>
 <li class="l3"><a href="#22-hmac%e5%b8%a6%e5%af%86%e9%92%a5%e7%9a%84%e5%93%88%e5%b8%8c">2.2 HMAC：带密钥的哈希</a></li>
@@ -125,34 +125,191 @@
 </ul>
 <p>换成 HKDF 之后，同样的派生只需要几微秒。</p>
 </details>
-<h3 id="13-熵是什么">1.3 熵是什么</h3>
-<p>熵衡量的是&quot;有多难猜&quot;，单位是位（bit）。n 位熵表示攻击者平均要猜 2ⁿ⁻¹ 次。</p>
+<h3 id="13-熵和高熵">1.3 熵和&quot;高熵&quot;</h3>
+<p>前面反复说&quot;高熵输入用 HKDF，低熵输入用 Argon2&quot;。这一节把&quot;熵&quot;讲清楚，因为整篇文章的判断都建立在它上面。</p>
+<h4 id="熵衡量的是有多难猜">熵衡量的是&quot;有多难猜&quot;</h4>
+<p>熵（entropy）衡量一个值的不确定性，单位是位（bit）。最简单的情况：</p>
+<blockquote>
+<p>如果一个值是从 <strong>N 个等可能的取值</strong>里随机选出来的，它的熵就是 <strong>log₂N 位</strong>。</p>
+</blockquote>
+<ul>
+<li>抛一次硬币：2 种可能，1 位熵；</li>
+<li>6 位数字验证码：10⁶ 种可能，log₂10⁶ ≈ 20 位熵；</li>
+<li>32 字节随机数：2²⁵⁶ 种可能，256 位熵。</li>
+</ul>
+<p>n 位熵意味着攻击者最多要猜 2ⁿ 次，平均猜一半，也就是 2ⁿ⁻¹ 次。每多 1 位，要猜的次数就翻一倍。</p>
+<h4 id="随机字符串的熵怎么算">随机字符串的熵怎么算</h4>
+<p>字符串里每个字符都从同一个字符集里<strong>独立、均匀</strong>地随机选取时：</p>
+<pre><code>熵 = 长度 × log₂(字符集大小)
+</code></pre>
 <table>
 <thead>
 <tr>
 <th>输入</th>
+<th>计算</th>
 <th>大约的熵</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>6 位数字密码</td>
-<td>20 位，一台电脑瞬间猜完</td>
+<td>6 位数字验证码</td>
+<td>6 × log₂10</td>
+<td>20 位</td>
 </tr>
 <tr>
-<td>人设的&quot;强密码&quot;</td>
-<td>30–50 位，现实中往往更低</td>
+<td>12 位随机字母和数字</td>
+<td>12 × log₂62</td>
+<td>71 位</td>
 </tr>
 <tr>
-<td>50 个随机字母和数字</td>
-<td>约 297 位（每个字符 log₂62 ≈ 5.95 位）</td>
+<td>50 位随机字母和数字</td>
+<td>50 × log₂62</td>
+<td>297 位</td>
+</tr>
+<tr>
+<td>50 位随机字母、数字加 14 个符号</td>
+<td>50 × log₂76</td>
+<td>312 位</td>
+</tr>
+<tr>
+<td>26 位 base32（Go 的 <code>rand.Text()</code>）</td>
+<td>26 × log₂32</td>
+<td>130 位</td>
 </tr>
 <tr>
 <td>32 字节随机数</td>
+<td>32 × 8</td>
 <td>256 位</td>
+</tr>
+<tr>
+<td>人设的&quot;强密码&quot;</td>
+<td>没法这么算，见下文</td>
+<td>现实中常常只有 30–50 位，甚至更低</td>
 </tr>
 </tbody>
 </table>
+<h4 id="关键熵取决于怎么生成不取决于看起来怎样">关键：熵取决于&quot;怎么生成&quot;，不取决于&quot;看起来怎样&quot;</h4>
+<p>上面的公式有个前提：<strong>每个字符都是真随机选出来的</strong>。只要不满足这个前提，字符串看起来再复杂也没用。</p>
+<table>
+<thead>
+<tr>
+<th>例子</th>
+<th>看起来</th>
+<th>实际的熵</th>
+<th>原因</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>P@ssw0rd2026!</code></td>
+<td>13 位，大小写、数字、符号都有</td>
+<td>很低</td>
+<td>人选的密码有规律，攻击者的字典里早就有这种&quot;单词 + 替换 + 年份 + 感叹号&quot;的组合</td>
+</tr>
+<tr>
+<td>用 <code>math/rand</code>、以当前时间为种子生成的 50 位字符串</td>
+<td>和真随机的一模一样</td>
+<td>约等于种子的熵</td>
+<td>种子只是一个时间戳，攻击者把附近时间的种子挨个试一遍，就能重现整串字符</td>
+</tr>
+<tr>
+<td><code>sha256(用户邮箱)</code></td>
+<td>64 位十六进制，像随机数</td>
+<td>约等于邮箱本身的熵</td>
+<td><strong>哈希不增加熵</strong>：攻击者把可能的邮箱挨个哈希一遍，就能对上</td>
+</tr>
+<tr>
+<td>时间戳、自增 ID、手机号</td>
+<td>一串数字</td>
+<td>很低</td>
+<td>范围可以预测</td>
+</tr>
+<tr>
+<td>UUID v4</td>
+<td>32 位十六进制</td>
+<td>122 位</td>
+<td>128 位里有 6 位是固定的版本号和变体标记</td>
+</tr>
+<tr>
+<td>UUID v7</td>
+<td>32 位十六进制</td>
+<td>74 位随机，其余是时间戳</td>
+<td>前 48 位是毫秒时间戳，可以预测</td>
+</tr>
+</tbody>
+</table>
+<p>所以判断一个值是不是高熵，要问的是：<strong>它是怎么来的？攻击者要猜多少次才能猜中？</strong></p>
+<h4 id="为什么-128-位就算高熵">为什么 128 位就算&quot;高熵&quot;</h4>
+<p>2¹²⁸ ≈ 3.4 × 10³⁸。假设攻击者每秒能猜 1 万亿（10¹²）次，猜完要大约 10¹⁹ 年，是宇宙年龄（约 1.4 × 10¹⁰ 年）的 7 亿倍。所以业界一般把 <strong>128 位</strong>当作&quot;猜不动&quot;的门槛：</p>
+<ul>
+<li>对称密钥最少 128 位，常用 256 位；</li>
+<li>API token、会话 ID 至少 128 位随机；</li>
+<li>量子计算会把对称密钥的强度大约减半，所以长期要保密的数据用 256 位。</li>
+</ul>
+<p>低于这个门槛的输入，攻击者就有可能挨个猜，这时才需要 Argon2 这类慢函数去拖住他。</p>
+<h4 id="慢-kdf-能救低熵输入但只能拖慢">慢 KDF 能救低熵输入，但只能&quot;拖慢&quot;</h4>
+<p>以一个 40 位熵的人设密码为例，总共约 1.1 × 10¹² 种可能：</p>
+<table>
+<thead>
+<tr>
+<th>用什么派生密钥</th>
+<th>每猜一次的成本</th>
+<th>单核猜完要多久</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SHA-256 / HKDF</td>
+<td>约 1 纳秒</td>
+<td>约 1 秒（按每秒 10¹² 次的算力）</td>
+</tr>
+<tr>
+<td>Argon2id（每次 0.1 秒、100 MiB）</td>
+<td>0.1 秒加 100 MiB 内存</td>
+<td>约 3500 年</td>
+</tr>
+</tbody>
+</table>
+<p>慢 KDF 让每次猜测都变贵，但没有增加熵：攻击者加机器、加显卡，时间还会成比例地缩短。所以：</p>
+<ul>
+<li><strong>低熵输入</strong>（人设的密码）：必须用慢 KDF，同时还要提高密码本身的熵，比如限制最短长度、加限流；</li>
+<li><strong>高熵输入</strong>（随机密钥）：本来就猜不动，慢 KDF 只是白白浪费资源，用 HKDF 即可。</li>
+</ul>
+<h4 id="在-go-里生成高熵值">在 Go 里生成高熵值</h4>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">package</span> <span class="nx">main</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="p">(</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;crypto/rand&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;encoding/hex&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;fmt&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">main</span><span class="p">()</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="c1">// 32 random bytes: 256 bits of entropy. Use this for keys.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="nx">key</span> <span class="o">:=</span> <span class="nb">make</span><span class="p">([]</span><span class="kt">byte</span><span class="p">,</span> <span class="mi">32</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">_</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">rand</span><span class="p">.</span><span class="nf">Read</span><span class="p">(</span><span class="nx">key</span><span class="p">);</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nb">panic</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="nx">hex</span><span class="p">.</span><span class="nf">EncodeToString</span><span class="p">(</span><span class="nx">key</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="c1">// Go 1.24+: 26 base32 characters, at least 128 bits of entropy.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="c1">// Handy for tokens that must be typed or put in URLs.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="nx">rand</span><span class="p">.</span><span class="nf">Text</span><span class="p">())</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>要点：</p>
+<ul>
+<li>一定要用 <strong><code>crypto/rand</code></strong>，它从操作系统的安全随机源取数据；</li>
+<li><strong>不要用 <code>math/rand</code></strong> 生成任何密钥、token 或验证码，它是给模拟和测试用的，输出可以预测；</li>
+<li>需要人能读的字符串，用 <code>rand.Text()</code>，或者先生成随机字节再做 base32、base64 编码。不要自己写&quot;从字符表里挑字符&quot;的循环，容易因为取模不均匀而损失熵。</li>
+</ul>
+<blockquote>
+<p><strong>一句话记住</strong>：熵看的是&quot;攻击者要猜多少次&quot;，不是&quot;字符串有多长、多复杂&quot;。只有用安全随机源生成、并且至少有 128 位的值，才算高熵。</p>
+</blockquote>
+<p>---|---|
+| 6 位数字密码 | 20 位，一台电脑瞬间猜完 |
+| 人设的&quot;强密码&quot; | 30–50 位，现实中往往更低 |
+| 50 个随机字母和数字 | 约 297 位（每个字符 log₂62 ≈ 5.95 位） |
+| 32 字节随机数 | 256 位 |</p>
 <p>一般认为 128 位以上就猜不动了，这就是&quot;高熵&quot;。</p>
 <hr>
 <h2 id="2-前置知识哈希和-hmac">2. 前置知识：哈希和 HMAC</h2>
@@ -666,7 +823,7 @@ A 解密: JBSWY3DPEHPK3PXP &lt;nil&gt;
 <li class="l2"><a href="#1-%e5%85%88%e6%90%9e%e6%b8%85%e6%a5%9a%e5%ae%83%e8%a7%a3%e5%86%b3%e4%bb%80%e4%b9%88%e9%97%ae%e9%a2%98">1. 先搞清楚：它解决什么问题</a></li>
 <li class="l3"><a href="#11-%e4%b8%80%e4%b8%aa%e5%b8%b8%e8%a7%81%e5%9c%ba%e6%99%af">1.1 一个常见场景</a></li>
 <li class="l3"><a href="#12-kdf-%e5%88%86%e4%b8%a4%e5%a4%a7%e7%b1%bb%e7%94%a8%e9%94%99%e4%ba%86%e4%bb%a3%e4%bb%b7%e5%be%88%e5%a4%a7">1.2 KDF 分两大类，用错了代价很大</a></li>
-<li class="l3"><a href="#13-%e7%86%b5%e6%98%af%e4%bb%80%e4%b9%88">1.3 熵是什么</a></li>
+<li class="l3"><a href="#13-%e7%86%b5%e5%92%8c%e9%ab%98%e7%86%b5">1.3 熵和&#34;高熵&#34;</a></li>
 <li class="l2"><a href="#2-%e5%89%8d%e7%bd%ae%e7%9f%a5%e8%af%86%e5%93%88%e5%b8%8c%e5%92%8c-hmac">2. 前置知识：哈希和 HMAC</a></li>
 <li class="l3"><a href="#21-%e5%93%88%e5%b8%8c">2.1 哈希</a></li>
 <li class="l3"><a href="#22-hmac%e5%b8%a6%e5%af%86%e9%92%a5%e7%9a%84%e5%93%88%e5%b8%8c">2.2 HMAC：带密钥的哈希</a></li>

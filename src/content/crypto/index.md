@@ -4,7 +4,7 @@
 
 | 文章 | 内容 |
 |---|---|
-| [01 HKDF：从一把主密钥派生出很多把密钥](01-hkdf.md) | KDF 的两大类、HMAC、HKDF 的 Extract 和 Expand 两步、salt 和 info 怎么选、SHA-256 还是 SHA-512、用 Go 标准库实现"每条记录一把密钥"的加密存储 |
+| [01 HKDF：从一把主密钥派生出很多把密钥](01-hkdf.md) | KDF 的两大类、什么是熵和"高熵"、HMAC、HKDF 的 Extract 和 Expand 两步、salt 和 info 怎么选、SHA-256 还是 SHA-512、用 Go 标准库实现"每条记录一把密钥"的加密存储 |
 
 ## 怎么读
 
