@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>密码学笔记 · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html">MCP 课程</a>
+    <a href="../mpc/index.html">MPC 资料</a>
+    <a href="../crypto/index.html" class="on">密码学笔记</a>
+  </nav>
+</header>
+<div class="wrap">
+<aside>
+  <details open>
+    <summary>密码学笔记</summary>
+    <ol>
+      <li><a href="index.html" class="on" aria-current="page">密码学笔记</a></li>
+      <li><a href="01-hkdf.html">HKDF：从一把主密钥派生出很多把密钥</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="密码学笔记">密码学笔记</h1>
+<p>工作中遇到的密码学概念，一个概念一篇。面向<strong>熟悉后端开发、但没有密码学背景</strong>的工程师：每篇都从&quot;它解决什么问题&quot;讲起，配比喻、图和能跑的 Go 代码。</p>
+<table>
+<thead>
+<tr>
+<th>文章</th>
+<th>内容</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="01-hkdf.html">01 HKDF：从一把主密钥派生出很多把密钥</a></td>
+<td>KDF 的两大类、HMAC、HKDF 的 Extract 和 Expand 两步、salt 和 info 怎么选、SHA-256 还是 SHA-512、用 Go 标准库实现&quot;每条记录一把密钥&quot;的加密存储</td>
+</tr>
+</tbody>
+</table>
+<h2 id="怎么读">怎么读</h2>
+<ol>
+<li>每篇的代码都能直接 <code>go run</code>，建议边读边跑，改改参数看输出怎么变。</li>
+<li>示例里的密钥都是演示用的，永远不要照搬到生产环境。</li>
+<li>遇到折叠的&quot;为什么&quot;小节，第一遍可以跳过，回头再看。</li>
+</ol>
+
+</article>
+<nav class="pager">
+  <span></span>
+  <a class="next" href="01-hkdf.html"><span>下一篇</span>HKDF：从一把主密钥派生出很多把密钥</a>
+</nav>
+</main>
+
+</div>
+<footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
+
+
+</body>
+</html>

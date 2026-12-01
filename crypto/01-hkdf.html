@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HKDF：从一把主密钥派生出很多把密钥 · 学习笔记</title>
+<link rel="stylesheet" href="../assets/style.css">
+<link rel="stylesheet" href="../assets/chroma.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="../index.html">学习笔记</a>
+  <nav>
+    <a href="../mcp/index.html">MCP 课程</a>
+    <a href="../mpc/index.html">MPC 资料</a>
+    <a href="../crypto/index.html" class="on">密码学笔记</a>
+  </nav>
+</header>
+<div class="wrap has-toc">
+<aside>
+  <details open>
+    <summary>密码学笔记</summary>
+    <ol>
+      <li><a href="index.html">密码学笔记</a></li>
+      <li><a href="01-hkdf.html" class="on" aria-current="page">HKDF：从一把主密钥派生出很多把密钥</a></li>
+    </ol>
+  </details>
+</aside>
+<main>
+<article>
+<h1 id="hkdf从一把主密钥派生出很多把密钥">HKDF：从一把主密钥派生出很多把密钥</h1>
+<details class="toc-inline"><summary>本页目录</summary><ol>
+<li class="l2"><a href="#1-%e5%85%88%e6%90%9e%e6%b8%85%e6%a5%9a%e5%ae%83%e8%a7%a3%e5%86%b3%e4%bb%80%e4%b9%88%e9%97%ae%e9%a2%98">1. 先搞清楚：它解决什么问题</a></li>
+<li class="l3"><a href="#11-%e4%b8%80%e4%b8%aa%e5%b8%b8%e8%a7%81%e5%9c%ba%e6%99%af">1.1 一个常见场景</a></li>
+<li class="l3"><a href="#12-kdf-%e5%88%86%e4%b8%a4%e5%a4%a7%e7%b1%bb%e7%94%a8%e9%94%99%e4%ba%86%e4%bb%a3%e4%bb%b7%e5%be%88%e5%a4%a7">1.2 KDF 分两大类，用错了代价很大</a></li>
+<li class="l3"><a href="#13-%e7%86%b5%e6%98%af%e4%bb%80%e4%b9%88">1.3 熵是什么</a></li>
+<li class="l2"><a href="#2-%e5%89%8d%e7%bd%ae%e7%9f%a5%e8%af%86%e5%93%88%e5%b8%8c%e5%92%8c-hmac">2. 前置知识：哈希和 HMAC</a></li>
+<li class="l3"><a href="#21-%e5%93%88%e5%b8%8c">2.1 哈希</a></li>
+<li class="l3"><a href="#22-hmac%e5%b8%a6%e5%af%86%e9%92%a5%e7%9a%84%e5%93%88%e5%b8%8c">2.2 HMAC：带密钥的哈希</a></li>
+<li class="l2"><a href="#3-hkdf-%e7%9a%84%e4%b8%a4%e6%ad%a5extract-%e5%92%8c-expand">3. HKDF 的两步：Extract 和 Expand</a></li>
+<li class="l3"><a href="#31-%e7%ac%ac%e4%b8%80%e6%ad%a5-extract%e6%8a%8a%e9%9a%8f%e6%9c%ba%e6%80%a7%e6%b5%93%e7%bc%a9%e6%88%90%e6%a0%87%e5%87%86%e6%a0%bc%e5%bc%8f">3.1 第一步 Extract：把随机性&#34;浓缩&#34;成标准格式</a></li>
+<li class="l3"><a href="#32-%e7%ac%ac%e4%ba%8c%e6%ad%a5-expand%e6%8c%89%e7%94%a8%e9%80%94%e6%8b%89%e4%bc%b8%e5%87%ba%e9%9c%80%e8%a6%81%e7%9a%84%e5%af%86%e9%92%a5">3.2 第二步 Expand：按用途拉伸出需要的密钥</a></li>
+<li class="l3"><a href="#33-%e6%95%b4%e4%bd%93%e5%8f%aa%e6%9c%89%e4%b8%a4%e4%b8%89%e6%ac%a1-hmac">3.3 整体只有两三次 HMAC</a></li>
+<li class="l2"><a href="#4-%e5%9b%9b%e4%b8%aa%e8%be%93%e5%85%a5%e6%80%8e%e4%b9%88%e9%80%89">4. 四个输入怎么选</a></li>
+<li class="l3"><a href="#41-ikm%e5%bf%85%e9%a1%bb%e6%9c%ac%e8%ba%ab%e5%b0%b1%e6%98%af%e9%ab%98%e7%86%b5%e7%9a%84">4.1 IKM：必须本身就是高熵的</a></li>
+<li class="l3"><a href="#42-info%e5%8c%ba%e5%88%86%e7%bb%99%e8%b0%81%e5%81%9a%e4%bb%80%e4%b9%88%e7%94%a8">4.2 info：区分&#34;给谁、做什么用&#34;</a></li>
+<li class="l3"><a href="#43-salt%e5%8f%af%e9%80%89%e4%bd%86%e5%8a%a0%e4%b8%8a%e6%9b%b4%e5%a5%bd">4.3 salt：可选，但加上更好</a></li>
+<li class="l3"><a href="#44-l%e8%a6%81%e5%a4%9a%e5%b0%91%e7%bb%99%e5%a4%9a%e5%b0%91">4.4 L：要多少给多少</a></li>
+<li class="l2"><a href="#5-%e7%94%a8%e5%93%aa%e7%a7%8d%e5%93%88%e5%b8%8csha-256-%e8%bf%98%e6%98%af-sha-512">5. 用哪种哈希：SHA-256 还是 SHA-512</a></li>
+<li class="l2"><a href="#6-%e7%94%a8-go-%e5%ae%9e%e7%8e%b0">6. 用 Go 实现</a></li>
+<li class="l3"><a href="#61-%e6%89%8b%e5%86%99%e4%b8%80%e9%81%8d%e5%92%8c%e6%a0%87%e5%87%86%e5%ba%93%e5%af%b9%e7%ad%94%e6%a1%88">6.1 手写一遍，和标准库对答案</a></li>
+<li class="l3"><a href="#62-%e5%ae%9e%e6%88%98%e6%af%8f%e6%9d%a1%e8%ae%b0%e5%bd%95%e4%b8%80%e6%8a%8a%e5%af%86%e9%92%a5%e7%9a%84%e5%8a%a0%e5%af%86%e5%ad%98%e5%82%a8">6.2 实战：每条记录一把密钥的加密存储</a></li>
+<li class="l3"><a href="#63-%e6%af%8f%e4%b8%aa%e9%9a%8f%e6%9c%ba%e6%95%b0%e5%90%84%e7%ae%a1%e4%bb%80%e4%b9%88">6.3 每个随机数各管什么</a></li>
+<li class="l3"><a href="#64-%e6%a0%bc%e5%bc%8f%e9%87%8c%e4%b8%80%e5%ae%9a%e8%a6%81%e5%b8%a6%e7%89%88%e6%9c%ac%e5%8f%b7">6.4 格式里一定要带版本号</a></li>
+<li class="l2"><a href="#7-%e5%b8%b8%e8%a7%81%e8%af%af%e5%8c%ba">7. 常见误区</a></li>
+<li class="l2"><a href="#8-%e5%b0%8f%e7%bb%93">8. 小结</a></li>
+<li class="l2"><a href="#9-%e7%bb%83%e4%b9%a0">9. 练习</a></li>
+<li class="l2"><a href="#%e5%8f%82%e8%80%83">参考</a></li>
+</ol></details>
+<blockquote>
+<p>目标读者：熟悉后端开发，但没有密码学背景。
+读完能回答：HKDF 内部做了什么；salt 和 info 各起什么作用；什么时候该用 HKDF，什么时候不该用；怎样用 Go 标准库实现&quot;每条记录一把密钥&quot;的加密存储。</p>
+</blockquote>
+<hr>
+<h2 id="1-先搞清楚它解决什么问题">1. 先搞清楚：它解决什么问题</h2>
+<h3 id="11-一个常见场景">1.1 一个常见场景</h3>
+<p>服务端要把一些敏感数据加密后存进数据库，比如用户的 TOTP 密钥（手机验证器里那串种子）。手里有一把配置好的<strong>主密钥</strong>，问题是：</p>
+<ul>
+<li>所有用户都直接用这把主密钥加密，行不行？</li>
+<li>加密 TOTP 和加密 API 私钥，能用同一把密钥吗？</li>
+<li>主密钥是一串 50 个字符的字符串，而 AES-256 要的是<strong>恰好 32 字节、而且均匀随机</strong>的密钥，怎么转换？</li>
+</ul>
+<p><strong>KDF</strong>（Key Derivation Function，密钥派生函数）就是用来回答这些问题的：输入一份&quot;原始密钥材料&quot;，输出一把或多把可以直接使用的密钥。</p>
+<blockquote>
+<p><strong>比喻</strong>：主密钥是总钥匙，KDF 是配钥匙机。总钥匙锁在保险柜里不直接用，每扇门用配钥匙机配一把专用钥匙。一把专用钥匙丢了，只影响那一扇门。</p>
+</blockquote>
+<h3 id="12-kdf-分两大类用错了代价很大">1.2 KDF 分两大类，用错了代价很大</h3>
+<table>
+<thead>
+<tr>
+<th></th>
+<th>密码类 KDF</th>
+<th>高熵类 KDF</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>代表</td>
+<td>Argon2、scrypt、bcrypt、PBKDF2</td>
+<td><strong>HKDF</strong></td>
+</tr>
+<tr>
+<td>输入</td>
+<td>人设置的密码，比如 <code>123456</code>、<code>Summer2026!</code></td>
+<td>本身已经足够随机的密钥，比如 32 字节随机数、ECDH 协商出的共享秘密</td>
+</tr>
+<tr>
+<td>设计目标</td>
+<td><strong>故意变慢、故意吃内存</strong>，让暴力猜密码变贵</td>
+<td><strong>快</strong>，把已有的随机性整理成需要的格式和长度</td>
+</tr>
+<tr>
+<td>一次耗时</td>
+<td>几十到几百毫秒，可能占用上百 MiB 内存</td>
+<td>微秒级，几乎不占内存</td>
+</tr>
+<tr>
+<td>能不能互相替代</td>
+<td>用在高熵输入上：白白浪费资源</td>
+<td>用在人设的密码上：<strong>不安全</strong>，攻击者猜密码很便宜</td>
+</tr>
+</tbody>
+</table>
+<p><strong>判断标准只有一个：输入的熵够不够高。</strong></p>
+<ul>
+<li>人想出来的密码熵很低，攻击者可以一个个猜，必须用慢的 KDF 拖住他。</li>
+<li>已经是长随机数，猜不过来，用慢的 KDF 只是浪费 CPU 和内存。</li>
+</ul>
+<details class="note"><summary>真实教训：在高熵输入上用 Argon2 会怎样？</summary>
+<p>假设一个服务用 Argon2id（每次 100 MiB 内存）从&quot;服务端 50 位随机密钥 + 用户标识&quot;派生加密密钥，而且每次校验验证码都要解密一次。结果是：</p>
+<ul>
+<li>每个请求固定占用 100 MiB 内存，几个请求同时到达，单个 pod 的内存就冲到几百 MiB，触发自动扩容；</li>
+<li>Go 运行时空闲时要几分钟才把这些内存还给操作系统，接连几次请求还会叠加；</li>
+<li>安全上没有得到任何好处，因为输入里那 50 位随机密钥本来就猜不出来。</li>
+</ul>
+<p>换成 HKDF 之后，同样的派生只需要几微秒。</p>
+</details>
+<h3 id="13-熵是什么">1.3 熵是什么</h3>
+<p>熵衡量的是&quot;有多难猜&quot;，单位是位（bit）。n 位熵表示攻击者平均要猜 2ⁿ⁻¹ 次。</p>
+<table>
+<thead>
+<tr>
+<th>输入</th>
+<th>大约的熵</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>6 位数字密码</td>
+<td>20 位，一台电脑瞬间猜完</td>
+</tr>
+<tr>
+<td>人设的&quot;强密码&quot;</td>
+<td>30–50 位，现实中往往更低</td>
+</tr>
+<tr>
+<td>50 个随机字母和数字</td>
+<td>约 297 位（每个字符 log₂62 ≈ 5.95 位）</td>
+</tr>
+<tr>
+<td>32 字节随机数</td>
+<td>256 位</td>
+</tr>
+</tbody>
+</table>
+<p>一般认为 128 位以上就猜不动了，这就是&quot;高熵&quot;。</p>
+<hr>
+<h2 id="2-前置知识哈希和-hmac">2. 前置知识：哈希和 HMAC</h2>
+<p>HKDF 完全是用 HMAC 搭起来的，先花两分钟弄清楚 HMAC。</p>
+<h3 id="21-哈希">2.1 哈希</h3>
+<p>哈希函数（如 SHA-256）把任意长度的输入变成固定长度的输出：</p>
+<ul>
+<li>同样的输入，输出永远相同；</li>
+<li>输入改一个比特，输出面目全非；</li>
+<li>从输出反推输入不可行。</li>
+</ul>
+<p>SHA-256 输出 32 字节，SHA-512 输出 64 字节。</p>
+<h3 id="22-hmac带密钥的哈希">2.2 HMAC：带密钥的哈希</h3>
+<p>HMAC（Hash-based Message Authentication Code）在哈希上加了一把密钥：</p>
+<pre><code>HMAC(key, message) = 一个看起来完全随机的输出，长度和底层哈希一样
+</code></pre>
+<p>关键性质：<strong>不知道 key，就算不出、也预测不了 HMAC 的输出</strong>。所以 HMAC 常用来做两件事：</p>
+<ol>
+<li>验证消息没被篡改，比如 API 签名、Webhook 签名；</li>
+<li>当作&quot;伪随机函数&quot;：用一把密钥，把任意输入映射成一串随机字节。HKDF 用的就是这个性质。</li>
+</ol>
+<details class="note"><summary>HMAC 内部是怎么算的？</summary>
+<pre><code>HMAC(K, m) = H( (K ⊕ opad) ‖ H( (K ⊕ ipad) ‖ m ) )
+</code></pre>
+<ul>
+<li><code>H</code> 是底层哈希，比如 SHA-256；</li>
+<li><code>ipad</code>、<code>opad</code> 是两个固定的常量（0x36 和 0x5c 重复填满一个块）；</li>
+<li><code>‖</code> 表示拼接，<code>⊕</code> 表示异或。</li>
+</ul>
+<p>简单说就是用密钥的两种变形，套两层哈希。为什么不直接 <code>H(K ‖ m)</code>？因为 SHA-256 这类哈希有&quot;长度扩展攻击&quot;：知道 <code>H(K ‖ m)</code>，不需要 K 也能算出 <code>H(K ‖ m ‖ 追加内容)</code>。套两层就堵住了这个问题。</p>
+<p>用 Go 时不用自己实现，标准库 <code>crypto/hmac</code> 就有。</p>
+</details>
+<hr>
+<h2 id="3-hkdf-的两步extract-和-expand">3. HKDF 的两步：Extract 和 Expand</h2>
+<p>HKDF 由 RFC 5869 定义，名字就是 <strong>H</strong>MAC-based <strong>K</strong>ey <strong>D</strong>erivation <strong>F</strong>unction。它分两步：</p>
+<pre class="mermaid">
+flowchart LR
+  IKM[&#34;IKM&lt;br/&gt;原始密钥材料&lt;br/&gt;（主密钥）&#34;] --&gt; E
+  S[&#34;salt&lt;br/&gt;盐（可选）&#34;] --&gt; E
+  E[&#34;① Extract&lt;br/&gt;PRK = HMAC(salt, IKM)&#34;] --&gt; PRK[&#34;PRK&lt;br/&gt;伪随机密钥&lt;br/&gt;长度 = 哈希输出长度&#34;]
+  PRK --&gt; X
+  I[&#34;info&lt;br/&gt;用途/上下文&#34;] --&gt; X
+  L[&#34;L&lt;br/&gt;要多少字节&#34;] --&gt; X
+  X[&#34;② Expand&lt;br/&gt;按 info 拉伸出 L 字节&#34;] --&gt; OKM[&#34;OKM&lt;br/&gt;输出的密钥&#34;]
+</pre>
+<table>
+<thead>
+<tr>
+<th>名称</th>
+<th>全称</th>
+<th>是什么</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>IKM</td>
+<td>Input Keying Material</td>
+<td>输入的原始密钥材料，比如主密钥</td>
+</tr>
+<tr>
+<td>salt</td>
+<td>—</td>
+<td>盐，一串随机数或固定值，可以省略</td>
+</tr>
+<tr>
+<td>PRK</td>
+<td>Pseudo-Random Key</td>
+<td>Extract 的输出，一把&quot;整理好的&quot;中间密钥</td>
+</tr>
+<tr>
+<td>info</td>
+<td>—</td>
+<td>上下文信息，说明这把密钥的用途和归属</td>
+</tr>
+<tr>
+<td>L</td>
+<td>Length</td>
+<td>想要的输出长度，单位是字节</td>
+</tr>
+<tr>
+<td>OKM</td>
+<td>Output Keying Material</td>
+<td>最终输出的密钥</td>
+</tr>
+</tbody>
+</table>
+<h3 id="31-第一步-extract把随机性浓缩成标准格式">3.1 第一步 Extract：把随机性&quot;浓缩&quot;成标准格式</h3>
+<pre><code>PRK = HMAC-Hash(salt, IKM)
+</code></pre>
+<p>注意 salt 在这里是 HMAC 的<strong>密钥</strong>，IKM 是<strong>消息</strong>。没有 salt 时，用全零字节代替（长度等于哈希输出长度）。</p>
+<p>为什么需要这一步？因为 IKM 可能&quot;随机但不均匀&quot;。比如：</p>
+<ul>
+<li>一个 50 字符的字母数字字符串，每个字节只用了 256 种取值里的 62 种；</li>
+<li>椭圆曲线 ECDH 协商出的共享秘密，有数学结构，不是均匀随机的字节。</li>
+</ul>
+<p>Extract 把这些熵&quot;搅匀&quot;，输出一把长度固定、每一位都均匀随机的 PRK。</p>
+<blockquote>
+<p><strong>比喻</strong>：IKM 像一堆成色不一的金矿石，Extract 把它熔炼成标准规格的金锭。</p>
+</blockquote>
+<h3 id="32-第二步-expand按用途拉伸出需要的密钥">3.2 第二步 Expand：按用途拉伸出需要的密钥</h3>
+<pre><code>T(0) = 空
+T(1) = HMAC-Hash(PRK, T(0) ‖ info ‖ 0x01)
+T(2) = HMAC-Hash(PRK, T(1) ‖ info ‖ 0x02)
+T(3) = HMAC-Hash(PRK, T(2) ‖ info ‖ 0x03)
+...
+OKM  = T(1) ‖ T(2) ‖ T(3) ‖ ... 的前 L 字节
+</code></pre>
+<ul>
+<li>用 PRK 当密钥，把 info 和一个计数器喂给 HMAC；</li>
+<li>一轮 HMAC 不够长，就把上一轮的结果接进去再算一轮，直到凑够 L 字节；</li>
+<li>最多能输出 255 × 哈希长度，SHA-256 是 8160 字节，SHA-512 是 16320 字节。</li>
+</ul>
+<p>我们最常见的需求是 32 字节的 AES-256 密钥。SHA-256 刚好一轮（32 字节），SHA-512 一轮输出 64 字节，取前 32 字节。<strong>所以 Expand 通常只跑一次 HMAC。</strong></p>
+<blockquote>
+<p><strong>比喻</strong>：Expand 是用金锭打首饰。info 是订单上写的&quot;给谁、做什么&quot;，订单不同，打出来的首饰就完全不同，但用的都是同一块金锭。</p>
+</blockquote>
+<h3 id="33-整体只有两三次-hmac">3.3 整体只有两三次 HMAC</h3>
+<p>把两步加起来，派生一把 32 字节密钥只需要 2 次 HMAC，也就是 4 次哈希运算，耗时在微秒级。这也是 HKDF 能放在请求热路径上的原因。</p>
+<hr>
+<h2 id="4-四个输入怎么选">4. 四个输入怎么选</h2>
+<h3 id="41-ikm必须本身就是高熵的">4.1 IKM：必须本身就是高熵的</h3>
+<p>这是 HKDF 唯一的硬性前提。HKDF <strong>不会增加熵</strong>，只会整理熵：</p>
+<ul>
+<li>IKM 是 32 字节随机数 → 输出就有 256 位强度；</li>
+<li>IKM 是 <code>123456</code> → 输出看起来很随机，但攻击者只要把 100 万个 6 位数都跑一遍 HKDF 就能对上，非常快。</li>
+</ul>
+<h3 id="42-info区分给谁做什么用">4.2 info：区分&quot;给谁、做什么用&quot;</h3>
+<p>info 是 HKDF 最有用的参数。同一个 IKM，info 不同，输出的密钥就互不相关，知道其中一把也推不出另一把。</p>
+<p>常见写法是把这几样拼进去：</p>
+<pre><code>info = &quot;应用名&quot; + &quot;:&quot; + &quot;用途&quot; + &quot;:&quot; + &quot;版本&quot; + &quot;:&quot; + &quot;归属者ID&quot;
+例如   &quot;myapp:user.totp:v2:7f3c...e1&quot;
+</code></pre>
+<table>
+<thead>
+<tr>
+<th>成分</th>
+<th>作用</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>应用名</td>
+<td>同一把主密钥万一被多个系统使用，也不会撞车</td>
+</tr>
+<tr>
+<td>用途</td>
+<td>加密 TOTP 的密钥和加密 API 私钥的密钥自动分开，叫做&quot;密钥分离&quot;</td>
+</tr>
+<tr>
+<td>版本</td>
+<td>以后改格式时，新旧密钥天然不同</td>
+</tr>
+<tr>
+<td>归属者 ID</td>
+<td>每个用户一把密钥。把 A 的密文复制到 B 那一行，用 B 的 ID 派生出来的密钥解不开</td>
+</tr>
+</tbody>
+</table>
+<p>归属者 ID 要选<strong>永远不会变</strong>的字段，比如 user_id，不要用 email。用 email 的话，用户改邮箱后，旧数据就解不开了。</p>
+<h3 id="43-salt可选但加上更好">4.3 salt：可选，但加上更好</h3>
+<p>RFC 5869 的建议：有条件就加随机 salt，没有也不会不安全。</p>
+<table>
+<thead>
+<tr>
+<th>做法</th>
+<th>效果</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>不加 salt</td>
+<td>同一个用户、同一个用途，每次派生出同一把密钥</td>
+</tr>
+<tr>
+<td>每次加密时生成 16 字节随机 salt，和密文存在一起</td>
+<td>同一个用户每次重新加密，用的密钥都不同，可以进一步降低 nonce 重复的风险（见 6.3）</td>
+</tr>
+</tbody>
+</table>
+<p>salt 不需要保密，和密文一起存就行。</p>
+<h3 id="44-l要多少给多少">4.4 L：要多少给多少</h3>
+<p>AES-256 要 32 字节，HMAC-SHA256 的签名密钥一般也给 32 字节。需要几把密钥，可以分别用不同 info 各派生一次，也可以一次派生更长的输出再切开，前一种更清晰。</p>
+<hr>
+<h2 id="5-用哪种哈希sha-256-还是-sha-512">5. 用哪种哈希：SHA-256 还是 SHA-512</h2>
+<p>HKDF 不绑定具体哈希，HMAC 能用的哈希都可以。Go 标准库里直接可用的：</p>
+<table>
+<thead>
+<tr>
+<th>哈希</th>
+<th>Go 包</th>
+<th>一轮输出</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>SHA-256</td>
+<td><code>crypto/sha256</code></td>
+<td>32 字节</td>
+<td>最常用，TLS 1.3、Signal 等默认都用它</td>
+</tr>
+<tr>
+<td>SHA-384 / SHA-512</td>
+<td><code>crypto/sha512</code></td>
+<td>48 / 64 字节</td>
+<td>安全余量更大。在没有 SHA 硬件指令的 64 位 CPU 上，SHA-512 反而比 SHA-256 快</td>
+</tr>
+<tr>
+<td>SHA3-256 / SHA3-512</td>
+<td><code>crypto/sha3</code>（Go 1.24 起）</td>
+<td>32 / 64 字节</td>
+<td>和 SHA-2 设计完全不同，可以作为&quot;万一 SHA-2 出问题&quot;的备选</td>
+</tr>
+</tbody>
+</table>
+<p>怎么选：</p>
+<ul>
+<li><strong>强度上两者都够。</strong> HKDF 依赖的是 HMAC &quot;输出不可预测&quot;这一性质，HMAC-SHA256 有 256 位强度，SHA-256 抗碰撞只有 128 位这一点和 HKDF 无关。考虑量子计算，对称算法强度大约减半，HMAC-SHA256 和 AES-256 都还剩 128 位，仍然被认为是安全的。</li>
+<li><strong>整条链路的上限卡在别处。</strong> 最终输出的是 32 字节的 AES-256 密钥，强度上限就是 256 位；更现实的风险是主密钥本身被泄露。</li>
+<li><strong>性能差别可以忽略。</strong> 一次派生只有两三次 HMAC。</li>
+<li>想要更大的安全余量，选 SHA-512 也完全没有问题，代码只改一个参数。</li>
+</ul>
+<p>无论选哪个，<strong>一旦选定，它就是数据格式的一部分</strong>：用 SHA-512 派生的密钥，换成 SHA-256 就解不开了。要换，就升一个格式版本号（见 6.4）。</p>
+<hr>
+<h2 id="6-用-go-实现">6. 用 Go 实现</h2>
+<p>Go 1.24 起，HKDF 进了标准库 <code>crypto/hkdf</code>，不再需要 <code>golang.org/x/crypto/hkdf</code>。</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1">// One call does Extract + Expand.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="nx">key</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">hkdf</span><span class="p">.</span><span class="nf">Key</span><span class="p">(</span><span class="nx">sha512</span><span class="p">.</span><span class="nx">New</span><span class="p">,</span> <span class="nx">ikm</span><span class="p">,</span> <span class="nx">salt</span><span class="p">,</span> <span class="nx">info</span><span class="p">,</span> <span class="mi">32</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">// Or the two steps separately.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="nx">prk</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">hkdf</span><span class="p">.</span><span class="nf">Extract</span><span class="p">(</span><span class="nx">sha512</span><span class="p">.</span><span class="nx">New</span><span class="p">,</span> <span class="nx">ikm</span><span class="p">,</span> <span class="nx">salt</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="nx">okm</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">hkdf</span><span class="p">.</span><span class="nf">Expand</span><span class="p">(</span><span class="nx">sha512</span><span class="p">.</span><span class="nx">New</span><span class="p">,</span> <span class="nx">prk</span><span class="p">,</span> <span class="nx">info</span><span class="p">,</span> <span class="mi">32</span><span class="p">)</span>
+</span></span></code></pre><h3 id="61-手写一遍和标准库对答案">6.1 手写一遍，和标准库对答案</h3>
+<p>下面这段代码按第 3 节的公式手写 HKDF-SHA256，再和标准库的结果比对。输入用的是 RFC 5869 附录 A 的 Test Case 1。</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">package</span> <span class="nx">main</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="p">(</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;crypto/hkdf&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;crypto/hmac&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;crypto/sha256&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;encoding/hex&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;fmt&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">mustHex</span><span class="p">(</span><span class="nx">s</span> <span class="kt">string</span><span class="p">)</span> <span class="p">[]</span><span class="kt">byte</span> <span class="p">{</span> <span class="nx">b</span><span class="p">,</span> <span class="nx">_</span> <span class="o">:=</span> <span class="nx">hex</span><span class="p">.</span><span class="nf">DecodeString</span><span class="p">(</span><span class="nx">s</span><span class="p">);</span> <span class="k">return</span> <span class="nx">b</span> <span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">// manualHKDF follows RFC 5869 step by step.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">func</span> <span class="nf">manualHKDF</span><span class="p">(</span><span class="nx">ikm</span><span class="p">,</span> <span class="nx">salt</span> <span class="p">[]</span><span class="kt">byte</span><span class="p">,</span> <span class="nx">info</span> <span class="kt">string</span><span class="p">,</span> <span class="nx">l</span> <span class="kt">int</span><span class="p">)</span> <span class="p">[]</span><span class="kt">byte</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="c1">// Extract: salt is the HMAC key, IKM is the message.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="nx">m</span> <span class="o">:=</span> <span class="nx">hmac</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="nx">sha256</span><span class="p">.</span><span class="nx">New</span><span class="p">,</span> <span class="nx">salt</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">m</span><span class="p">.</span><span class="nf">Write</span><span class="p">(</span><span class="nx">ikm</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">prk</span> <span class="o">:=</span> <span class="nx">m</span><span class="p">.</span><span class="nf">Sum</span><span class="p">(</span><span class="kc">nil</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="c1">// Expand: T(i) = HMAC(PRK, T(i-1) || info || i)
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="kd">var</span> <span class="nx">okm</span><span class="p">,</span> <span class="nx">t</span> <span class="p">[]</span><span class="kt">byte</span>
+</span></span><span class="line"><span class="cl">	<span class="k">for</span> <span class="nx">i</span> <span class="o">:=</span> <span class="nb">byte</span><span class="p">(</span><span class="mi">1</span><span class="p">);</span> <span class="nb">len</span><span class="p">(</span><span class="nx">okm</span><span class="p">)</span> <span class="p">&lt;</span> <span class="nx">l</span><span class="p">;</span> <span class="nx">i</span><span class="o">++</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">m</span> <span class="o">:=</span> <span class="nx">hmac</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="nx">sha256</span><span class="p">.</span><span class="nx">New</span><span class="p">,</span> <span class="nx">prk</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">m</span><span class="p">.</span><span class="nf">Write</span><span class="p">(</span><span class="nx">t</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">m</span><span class="p">.</span><span class="nf">Write</span><span class="p">([]</span><span class="nb">byte</span><span class="p">(</span><span class="nx">info</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">m</span><span class="p">.</span><span class="nf">Write</span><span class="p">([]</span><span class="kt">byte</span><span class="p">{</span><span class="nx">i</span><span class="p">})</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">t</span> <span class="p">=</span> <span class="nx">m</span><span class="p">.</span><span class="nf">Sum</span><span class="p">(</span><span class="kc">nil</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">okm</span> <span class="p">=</span> <span class="nb">append</span><span class="p">(</span><span class="nx">okm</span><span class="p">,</span> <span class="nx">t</span><span class="o">...</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">okm</span><span class="p">[:</span><span class="nx">l</span><span class="p">]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">main</span><span class="p">()</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">ikm</span> <span class="o">:=</span> <span class="nf">mustHex</span><span class="p">(</span><span class="s">&#34;0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">salt</span> <span class="o">:=</span> <span class="nf">mustHex</span><span class="p">(</span><span class="s">&#34;000102030405060708090a0b0c&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">info</span> <span class="o">:=</span> <span class="nb">string</span><span class="p">(</span><span class="nf">mustHex</span><span class="p">(</span><span class="s">&#34;f0f1f2f3f4f5f6f7f8f9&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="nx">std</span><span class="p">,</span> <span class="nx">_</span> <span class="o">:=</span> <span class="nx">hkdf</span><span class="p">.</span><span class="nf">Key</span><span class="p">(</span><span class="nx">sha256</span><span class="p">.</span><span class="nx">New</span><span class="p">,</span> <span class="nx">ikm</span><span class="p">,</span> <span class="nx">salt</span><span class="p">,</span> <span class="nx">info</span><span class="p">,</span> <span class="mi">42</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="s">&#34;std   &#34;</span><span class="p">,</span> <span class="nx">hex</span><span class="p">.</span><span class="nf">EncodeToString</span><span class="p">(</span><span class="nx">std</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="s">&#34;manual&#34;</span><span class="p">,</span> <span class="nx">hex</span><span class="p">.</span><span class="nf">EncodeToString</span><span class="p">(</span><span class="nf">manualHKDF</span><span class="p">(</span><span class="nx">ikm</span><span class="p">,</span> <span class="nx">salt</span><span class="p">,</span> <span class="nx">info</span><span class="p">,</span> <span class="mi">42</span><span class="p">)))</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>输出（两行一致，并且和 RFC 给出的期望值相同）：</p>
+<pre><code>std    3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865
+manual 3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865
+</code></pre>
+<p>这里要 42 字节，SHA-256 一轮只出 32 字节，所以 Expand 跑了两轮，取 T(1) 全部加 T(2) 的前 10 字节。</p>
+<h3 id="62-实战每条记录一把密钥的加密存储">6.2 实战：每条记录一把密钥的加密存储</h3>
+<p>把 HKDF 和 AES-256-GCM 组合起来，就是一个完整的&quot;加密后存数据库&quot;方案：</p>
+<pre class="mermaid">
+flowchart TB
+  M[&#34;主密钥（配置里，高熵）&#34;] --&gt; H
+  S[&#34;salt：每次随机 16 字节&#34;] --&gt; H
+  I[&#34;info：应用:用途:版本:user_id&#34;] --&gt; H
+  H[&#34;HKDF-SHA512&#34;] --&gt; K[&#34;这条记录专用的 32 字节密钥&#34;]
+  K --&gt; G
+  N[&#34;nonce：每次随机 12 字节&#34;] --&gt; G
+  P[&#34;明文&#34;] --&gt; G
+  G[&#34;AES-256-GCM&#34;] --&gt; C[&#34;密文 + 16 字节认证标签&#34;]
+  C --&gt; OUT[&#34;存库：v2: + base64(salt ‖ nonce ‖ 密文)&#34;]
+  S --&gt; OUT
+  N --&gt; OUT
+</pre>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">package</span> <span class="nx">main</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="p">(</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;crypto/aes&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;crypto/cipher&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;crypto/hkdf&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;crypto/rand&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;crypto/sha512&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;encoding/base64&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;errors&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;fmt&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;strings&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">const</span> <span class="nx">prefix</span> <span class="p">=</span> <span class="s">&#34;v2:&#34;</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">// deriveKey turns the master key into a per-record AES-256 key.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">func</span> <span class="nf">deriveKey</span><span class="p">(</span><span class="nx">master</span><span class="p">,</span> <span class="nx">salt</span> <span class="p">[]</span><span class="kt">byte</span><span class="p">,</span> <span class="nx">purpose</span><span class="p">,</span> <span class="nx">owner</span> <span class="kt">string</span><span class="p">)</span> <span class="p">([]</span><span class="kt">byte</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">info</span> <span class="o">:=</span> <span class="s">&#34;app:&#34;</span> <span class="o">+</span> <span class="nx">purpose</span> <span class="o">+</span> <span class="s">&#34;:v2:&#34;</span> <span class="o">+</span> <span class="nx">owner</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">hkdf</span><span class="p">.</span><span class="nf">Key</span><span class="p">(</span><span class="nx">sha512</span><span class="p">.</span><span class="nx">New</span><span class="p">,</span> <span class="nx">master</span><span class="p">,</span> <span class="nx">salt</span><span class="p">,</span> <span class="nx">info</span><span class="p">,</span> <span class="mi">32</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">Seal</span><span class="p">(</span><span class="nx">master</span> <span class="p">[]</span><span class="kt">byte</span><span class="p">,</span> <span class="nx">purpose</span><span class="p">,</span> <span class="nx">owner</span> <span class="kt">string</span><span class="p">,</span> <span class="nx">plaintext</span> <span class="p">[]</span><span class="kt">byte</span><span class="p">)</span> <span class="p">(</span><span class="kt">string</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">salt</span> <span class="o">:=</span> <span class="nb">make</span><span class="p">([]</span><span class="kt">byte</span><span class="p">,</span> <span class="mi">16</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">nonce</span> <span class="o">:=</span> <span class="nb">make</span><span class="p">([]</span><span class="kt">byte</span><span class="p">,</span> <span class="mi">12</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">_</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">rand</span><span class="p">.</span><span class="nf">Read</span><span class="p">(</span><span class="nx">salt</span><span class="p">);</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="s">&#34;&#34;</span><span class="p">,</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">_</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">rand</span><span class="p">.</span><span class="nf">Read</span><span class="p">(</span><span class="nx">nonce</span><span class="p">);</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="s">&#34;&#34;</span><span class="p">,</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">key</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nf">deriveKey</span><span class="p">(</span><span class="nx">master</span><span class="p">,</span> <span class="nx">salt</span><span class="p">,</span> <span class="nx">purpose</span><span class="p">,</span> <span class="nx">owner</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="s">&#34;&#34;</span><span class="p">,</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">block</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">aes</span><span class="p">.</span><span class="nf">NewCipher</span><span class="p">(</span><span class="nx">key</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="s">&#34;&#34;</span><span class="p">,</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">gcm</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">cipher</span><span class="p">.</span><span class="nf">NewGCM</span><span class="p">(</span><span class="nx">block</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="s">&#34;&#34;</span><span class="p">,</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">out</span> <span class="o">:=</span> <span class="nb">append</span><span class="p">(</span><span class="nb">append</span><span class="p">(</span><span class="nx">salt</span><span class="p">,</span> <span class="nx">nonce</span><span class="o">...</span><span class="p">),</span> <span class="nx">gcm</span><span class="p">.</span><span class="nf">Seal</span><span class="p">(</span><span class="kc">nil</span><span class="p">,</span> <span class="nx">nonce</span><span class="p">,</span> <span class="nx">plaintext</span><span class="p">,</span> <span class="kc">nil</span><span class="p">)</span><span class="o">...</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">prefix</span> <span class="o">+</span> <span class="nx">base64</span><span class="p">.</span><span class="nx">StdEncoding</span><span class="p">.</span><span class="nf">EncodeToString</span><span class="p">(</span><span class="nx">out</span><span class="p">),</span> <span class="kc">nil</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">Open</span><span class="p">(</span><span class="nx">master</span> <span class="p">[]</span><span class="kt">byte</span><span class="p">,</span> <span class="nx">purpose</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">s</span> <span class="kt">string</span><span class="p">)</span> <span class="p">([]</span><span class="kt">byte</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="p">!</span><span class="nx">strings</span><span class="p">.</span><span class="nf">HasPrefix</span><span class="p">(</span><span class="nx">s</span><span class="p">,</span> <span class="nx">prefix</span><span class="p">)</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;unknown format&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">raw</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">base64</span><span class="p">.</span><span class="nx">StdEncoding</span><span class="p">.</span><span class="nf">DecodeString</span><span class="p">(</span><span class="nx">s</span><span class="p">[</span><span class="nb">len</span><span class="p">(</span><span class="nx">prefix</span><span class="p">):])</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="nx">raw</span><span class="p">)</span> <span class="p">&lt;</span> <span class="mi">16</span><span class="o">+</span><span class="mi">12</span><span class="o">+</span><span class="mi">16</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;too short&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">salt</span><span class="p">,</span> <span class="nx">nonce</span><span class="p">,</span> <span class="nx">ct</span> <span class="o">:=</span> <span class="nx">raw</span><span class="p">[:</span><span class="mi">16</span><span class="p">],</span> <span class="nx">raw</span><span class="p">[</span><span class="mi">16</span><span class="p">:</span><span class="mi">28</span><span class="p">],</span> <span class="nx">raw</span><span class="p">[</span><span class="mi">28</span><span class="p">:]</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">key</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nf">deriveKey</span><span class="p">(</span><span class="nx">master</span><span class="p">,</span> <span class="nx">salt</span><span class="p">,</span> <span class="nx">purpose</span><span class="p">,</span> <span class="nx">owner</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">block</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">aes</span><span class="p">.</span><span class="nf">NewCipher</span><span class="p">(</span><span class="nx">key</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">gcm</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">cipher</span><span class="p">.</span><span class="nf">NewGCM</span><span class="p">(</span><span class="nx">block</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">gcm</span><span class="p">.</span><span class="nf">Open</span><span class="p">(</span><span class="kc">nil</span><span class="p">,</span> <span class="nx">nonce</span><span class="p">,</span> <span class="nx">ct</span><span class="p">,</span> <span class="kc">nil</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">main</span><span class="p">()</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="c1">// Demo only. A real master key comes from a secret store, never from source code.
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="nx">master</span> <span class="o">:=</span> <span class="p">[]</span><span class="nb">byte</span><span class="p">(</span><span class="s">&#34;example-master-key-do-not-use-in-production-000000&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="nx">s</span><span class="p">,</span> <span class="nx">_</span> <span class="o">:=</span> <span class="nf">Seal</span><span class="p">(</span><span class="nx">master</span><span class="p">,</span> <span class="s">&#34;user.totp&#34;</span><span class="p">,</span> <span class="s">&#34;user-A&#34;</span><span class="p">,</span> <span class="p">[]</span><span class="nb">byte</span><span class="p">(</span><span class="s">&#34;JBSWY3DPEHPK3PXP&#34;</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="nx">s</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="nx">p</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nf">Open</span><span class="p">(</span><span class="nx">master</span><span class="p">,</span> <span class="s">&#34;user.totp&#34;</span><span class="p">,</span> <span class="s">&#34;user-A&#34;</span><span class="p">,</span> <span class="nx">s</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Printf</span><span class="p">(</span><span class="s">&#34;A 解密: %s %v\n&#34;</span><span class="p">,</span> <span class="nx">p</span><span class="p">,</span> <span class="nx">err</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="nx">_</span><span class="p">,</span> <span class="nx">err</span> <span class="p">=</span> <span class="nf">Open</span><span class="p">(</span><span class="nx">master</span><span class="p">,</span> <span class="s">&#34;user.totp&#34;</span><span class="p">,</span> <span class="s">&#34;user-B&#34;</span><span class="p">,</span> <span class="nx">s</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="s">&#34;换成 B:&#34;</span><span class="p">,</span> <span class="nx">err</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>输出（第一行每次运行都不同，因为 salt 和 nonce 是随机的）：</p>
+<pre><code>v2:H1oKpRZUDg6wObR+RfJrbhhezo2v0tre/mwhWJFlEjuXm9/LnUeOghuT/NnnnqHY50a7kqHPbeee9xOy
+A 解密: JBSWY3DPEHPK3PXP &lt;nil&gt;
+换成 B: cipher: message authentication failed
+</code></pre>
+<p>最后一行就是 info 里放 user_id 的效果：密文被搬到别人名下，派生出的密钥不对，GCM 的认证标签校验失败，直接报错。</p>
+<h3 id="63-每个随机数各管什么">6.3 每个随机数各管什么</h3>
+<table>
+<thead>
+<tr>
+<th>随机数</th>
+<th>长度</th>
+<th>管什么</th>
+<th>不随机会怎样</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>salt</td>
+<td>16 字节</td>
+<td>让同一个用户每次加密都派生出不同的密钥</td>
+<td>不算漏洞，只是少一层保护</td>
+</tr>
+<tr>
+<td>nonce</td>
+<td>12 字节</td>
+<td>让同一把密钥的每次加密都不同</td>
+<td><strong>严重</strong>：同一把密钥下 nonce 重复，GCM 会泄露两段明文的异或值，还可能让攻击者伪造密文</td>
+</tr>
+</tbody>
+</table>
+<p>本方案里 salt 每次都随机，所以每次加密的密钥本来就不同。就算 nonce 生成写错了（比如永远是全零），影响也只限于单条记录。这就是&quot;每条记录派生一把密钥&quot;比&quot;所有记录共用主密钥&quot;多出的那一层保险。</p>
+<details class="note"><summary>一个真实的 nonce bug</summary>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">nonce</span> <span class="o">:=</span> <span class="nb">make</span><span class="p">([]</span><span class="kt">byte</span><span class="p">,</span> <span class="nx">nonceSize</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="nx">_</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">rand</span><span class="p">.</span><span class="nf">Read</span><span class="p">(</span><span class="nx">salt</span><span class="p">);</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span> <span class="c1">// should be rand.Read(nonce)
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="k">return</span> <span class="s">&#34;&#34;</span><span class="p">,</span> <span class="nx">err</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>复制粘贴时少改了一个变量名，nonce 永远是全零，测试也全部能通过，因为加密和解密用的是同一个全零 nonce。幸好那段代码每次都用随机 salt 派生新密钥，才没有变成真正的漏洞。</p>
+<p>教训：写加密代码要有测试专门检查&quot;同一明文加密两次，密文必须不同&quot;。</p>
+</details>
+<h3 id="64-格式里一定要带版本号">6.4 格式里一定要带版本号</h3>
+<p><code>v2:</code> 这个前缀看起来不起眼，却决定了以后能不能改：</p>
+<ul>
+<li>它约定了这一版用的哈希（SHA-512）、info 格式、加密算法和字段顺序；</li>
+<li>读数据时先看前缀，就知道该用哪套逻辑解密；</li>
+<li>以后要换算法或轮换主密钥，就定一个 <code>v3:</code>。新旧数据可以同时存在，逐步迁移。</li>
+</ul>
+<p>前缀选 <code>v2:</code> 这种带冒号的形式，是因为标准 base64 的字符表里没有冒号，不会和不带前缀的旧数据混淆。反过来，如果把版本号做成二进制里的第一个字节，旧数据第一个字节是随机 salt，可能恰好等于版本号，就会误判。</p>
+<hr>
+<h2 id="7-常见误区">7. 常见误区</h2>
+<table>
+<thead>
+<tr>
+<th>误区</th>
+<th>正确做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>用 HKDF 处理用户密码</td>
+<td>用户密码用 Argon2id 或 bcrypt。HKDF 只用于高熵输入</td>
+</tr>
+<tr>
+<td>用 Argon2 处理高熵密钥</td>
+<td>浪费 CPU 和内存，安全上没有收益，用 HKDF</td>
+</tr>
+<tr>
+<td>所有用途共用一把密钥</td>
+<td>用不同的 info 为每种用途派生独立的密钥</td>
+</tr>
+<tr>
+<td>info 里放会变的字段，比如 email</td>
+<td>放永远不变的 ID</td>
+</tr>
+<tr>
+<td>把 HKDF 当成加密</td>
+<td>HKDF 只生成密钥，加密还要靠 AES-GCM 这类算法</td>
+</tr>
+<tr>
+<td>以为 HKDF 能&quot;增强&quot;弱密钥</td>
+<td>HKDF 不增加熵，输入多弱，输出就多弱</td>
+</tr>
+<tr>
+<td>换了哈希或 info 格式，但不改版本号</td>
+<td>已有数据会全部解不开。任何一项变化都要升版本号</td>
+</tr>
+<tr>
+<td>在源码里写死主密钥</td>
+<td>主密钥放进密钥管理服务或保密配置，代码里只读取</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="8-小结">8. 小结</h2>
+<ul>
+<li><strong>HKDF = Extract + Expand</strong>，两步都是 HMAC：Extract 把原始密钥材料整理成均匀的 PRK，Expand 按 info 拉伸出所需长度的密钥。</li>
+<li><strong>前提是输入本身高熵。</strong> 人设的密码用 Argon2，随机密钥用 HKDF，两者不能互换。</li>
+<li><strong>info 是灵魂</strong>：放进用途和归属者 ID，实现密钥分离，防止密文被挪用。</li>
+<li><strong>salt 可选但推荐</strong>：每次随机生成，和密文存在一起。</li>
+<li><strong>SHA-256 和 SHA-512 都够用</strong>，选定后就成了数据格式的一部分。</li>
+<li><strong>加密格式要带版本号</strong>，否则以后什么都不敢改。</li>
+</ul>
+<h2 id="9-练习">9. 练习</h2>
+<ol>
+<li>运行 6.1 的代码，把 L 改成 32、64、100，观察 Expand 跑了几轮，输出前 32 字节是否保持不变。</li>
+<li>把 6.1 的 <code>sha256.New</code> 换成 <code>sha512.New</code>，同样的输入要 42 字节，Expand 要跑几轮？</li>
+<li>在 6.2 的基础上，用 <code>&quot;user.totp&quot;</code> 加密，再用 <code>&quot;teamapi.sk&quot;</code> 作为用途解密，观察结果。</li>
+<li>写一个测试：同一个明文加密 1000 次，检查密文两两不同。再故意把 <code>rand.Read(nonce)</code> 改成 <code>rand.Read(salt)</code>，看测试能不能抓住这个 bug。（提示：在本方案里抓不住，因为 salt 也在变。想一想，要怎么写测试才能直接检查 nonce？）</li>
+<li>设计 <code>v3</code>：要支持主密钥轮换，格式里需要多存什么？解密时怎么找到对应的主密钥？</li>
+</ol>
+<h2 id="参考">参考</h2>
+<ul>
+<li><a href="https://www.rfc-editor.org/rfc/rfc5869">RFC 5869: HMAC-based Extract-and-Expand Key Derivation Function (HKDF)</a></li>
+<li><a href="https://pkg.go.dev/crypto/hkdf">Go 标准库 crypto/hkdf</a></li>
+<li><a href="https://www.rfc-editor.org/rfc/rfc2104">RFC 2104: HMAC</a></li>
+<li><a href="https://csrc.nist.gov/pubs/sp/800/38/d/final">NIST SP 800-38D: GCM 模式与 nonce 要求</a></li>
+</ul>
+
+</article>
+<nav class="pager">
+  <a class="prev" href="index.html"><span>上一篇</span>密码学笔记</a>
+  
+</nav>
+</main>
+<nav class="toc" aria-label="本页目录">
+  <p class="toc-title">本页目录</p>
+  <ol>
+<li class="l2"><a href="#1-%e5%85%88%e6%90%9e%e6%b8%85%e6%a5%9a%e5%ae%83%e8%a7%a3%e5%86%b3%e4%bb%80%e4%b9%88%e9%97%ae%e9%a2%98">1. 先搞清楚：它解决什么问题</a></li>
+<li class="l3"><a href="#11-%e4%b8%80%e4%b8%aa%e5%b8%b8%e8%a7%81%e5%9c%ba%e6%99%af">1.1 一个常见场景</a></li>
+<li class="l3"><a href="#12-kdf-%e5%88%86%e4%b8%a4%e5%a4%a7%e7%b1%bb%e7%94%a8%e9%94%99%e4%ba%86%e4%bb%a3%e4%bb%b7%e5%be%88%e5%a4%a7">1.2 KDF 分两大类，用错了代价很大</a></li>
+<li class="l3"><a href="#13-%e7%86%b5%e6%98%af%e4%bb%80%e4%b9%88">1.3 熵是什么</a></li>
+<li class="l2"><a href="#2-%e5%89%8d%e7%bd%ae%e7%9f%a5%e8%af%86%e5%93%88%e5%b8%8c%e5%92%8c-hmac">2. 前置知识：哈希和 HMAC</a></li>
+<li class="l3"><a href="#21-%e5%93%88%e5%b8%8c">2.1 哈希</a></li>
+<li class="l3"><a href="#22-hmac%e5%b8%a6%e5%af%86%e9%92%a5%e7%9a%84%e5%93%88%e5%b8%8c">2.2 HMAC：带密钥的哈希</a></li>
+<li class="l2"><a href="#3-hkdf-%e7%9a%84%e4%b8%a4%e6%ad%a5extract-%e5%92%8c-expand">3. HKDF 的两步：Extract 和 Expand</a></li>
+<li class="l3"><a href="#31-%e7%ac%ac%e4%b8%80%e6%ad%a5-extract%e6%8a%8a%e9%9a%8f%e6%9c%ba%e6%80%a7%e6%b5%93%e7%bc%a9%e6%88%90%e6%a0%87%e5%87%86%e6%a0%bc%e5%bc%8f">3.1 第一步 Extract：把随机性&#34;浓缩&#34;成标准格式</a></li>
+<li class="l3"><a href="#32-%e7%ac%ac%e4%ba%8c%e6%ad%a5-expand%e6%8c%89%e7%94%a8%e9%80%94%e6%8b%89%e4%bc%b8%e5%87%ba%e9%9c%80%e8%a6%81%e7%9a%84%e5%af%86%e9%92%a5">3.2 第二步 Expand：按用途拉伸出需要的密钥</a></li>
+<li class="l3"><a href="#33-%e6%95%b4%e4%bd%93%e5%8f%aa%e6%9c%89%e4%b8%a4%e4%b8%89%e6%ac%a1-hmac">3.3 整体只有两三次 HMAC</a></li>
+<li class="l2"><a href="#4-%e5%9b%9b%e4%b8%aa%e8%be%93%e5%85%a5%e6%80%8e%e4%b9%88%e9%80%89">4. 四个输入怎么选</a></li>
+<li class="l3"><a href="#41-ikm%e5%bf%85%e9%a1%bb%e6%9c%ac%e8%ba%ab%e5%b0%b1%e6%98%af%e9%ab%98%e7%86%b5%e7%9a%84">4.1 IKM：必须本身就是高熵的</a></li>
+<li class="l3"><a href="#42-info%e5%8c%ba%e5%88%86%e7%bb%99%e8%b0%81%e5%81%9a%e4%bb%80%e4%b9%88%e7%94%a8">4.2 info：区分&#34;给谁、做什么用&#34;</a></li>
+<li class="l3"><a href="#43-salt%e5%8f%af%e9%80%89%e4%bd%86%e5%8a%a0%e4%b8%8a%e6%9b%b4%e5%a5%bd">4.3 salt：可选，但加上更好</a></li>
+<li class="l3"><a href="#44-l%e8%a6%81%e5%a4%9a%e5%b0%91%e7%bb%99%e5%a4%9a%e5%b0%91">4.4 L：要多少给多少</a></li>
+<li class="l2"><a href="#5-%e7%94%a8%e5%93%aa%e7%a7%8d%e5%93%88%e5%b8%8csha-256-%e8%bf%98%e6%98%af-sha-512">5. 用哪种哈希：SHA-256 还是 SHA-512</a></li>
+<li class="l2"><a href="#6-%e7%94%a8-go-%e5%ae%9e%e7%8e%b0">6. 用 Go 实现</a></li>
+<li class="l3"><a href="#61-%e6%89%8b%e5%86%99%e4%b8%80%e9%81%8d%e5%92%8c%e6%a0%87%e5%87%86%e5%ba%93%e5%af%b9%e7%ad%94%e6%a1%88">6.1 手写一遍，和标准库对答案</a></li>
+<li class="l3"><a href="#62-%e5%ae%9e%e6%88%98%e6%af%8f%e6%9d%a1%e8%ae%b0%e5%bd%95%e4%b8%80%e6%8a%8a%e5%af%86%e9%92%a5%e7%9a%84%e5%8a%a0%e5%af%86%e5%ad%98%e5%82%a8">6.2 实战：每条记录一把密钥的加密存储</a></li>
+<li class="l3"><a href="#63-%e6%af%8f%e4%b8%aa%e9%9a%8f%e6%9c%ba%e6%95%b0%e5%90%84%e7%ae%a1%e4%bb%80%e4%b9%88">6.3 每个随机数各管什么</a></li>
+<li class="l3"><a href="#64-%e6%a0%bc%e5%bc%8f%e9%87%8c%e4%b8%80%e5%ae%9a%e8%a6%81%e5%b8%a6%e7%89%88%e6%9c%ac%e5%8f%b7">6.4 格式里一定要带版本号</a></li>
+<li class="l2"><a href="#7-%e5%b8%b8%e8%a7%81%e8%af%af%e5%8c%ba">7. 常见误区</a></li>
+<li class="l2"><a href="#8-%e5%b0%8f%e7%bb%93">8. 小结</a></li>
+<li class="l2"><a href="#9-%e7%bb%83%e4%b9%a0">9. 练习</a></li>
+<li class="l2"><a href="#%e5%8f%82%e8%80%83">参考</a></li>
+</ol>
+</nav>
+</div>
+<footer class="foot">© 2026 <a href="https://github.com/YYRise">YYRise</a></footer>
+<script>
+(function () {
+  var links = document.querySelectorAll("nav.toc a");
+  if (!links.length || !("IntersectionObserver" in window)) return;
+  var heads = [];
+  links.forEach(function (a) {
+    var h = document.getElementById(decodeURIComponent(a.getAttribute("href").slice(1)));
+    if (h) heads.push({ h: h, a: a });
+  });
+  function update() {
+    var cur = heads[0];
+    heads.forEach(function (x) { if (x.h.getBoundingClientRect().top <= 80) cur = x; });
+    heads.forEach(function (x) {
+      var on = x === cur;
+      x.a.classList.toggle("on", on);
+      if (on) x.a.setAttribute("aria-current", "true"); else x.a.removeAttribute("aria-current");
+    });
+  }
+  var io = new IntersectionObserver(update, { rootMargin: "0px 0px -75% 0px" });
+  heads.forEach(function (x) { io.observe(x.h); });
+  update();
+})();
+</script>
+<script type="module">
+import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.esm.min.mjs";
+const dark = matchMedia("(prefers-color-scheme: dark)").matches;
+mermaid.initialize({ startOnLoad: true, theme: dark ? "dark" : "neutral" });
+</script>
+</body>
+</html>

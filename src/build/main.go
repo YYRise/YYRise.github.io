@@ -91,7 +91,7 @@ type navItem struct {
 	Current     bool
 }
 
-var sectionNames = map[string]string{"mcp": "MCP 入门课程", "mpc": "MPC 学习资料"}
+var sectionNames = map[string]string{"mcp": "MCP 入门课程", "mpc": "MPC 学习资料", "crypto": "密码学笔记"}
 
 var (
 	titleRe   = regexp.MustCompile(`(?m)^# (.+)$`)
@@ -243,6 +243,7 @@ const layout = `<!doctype html>
   <nav>
     <a href="{{.Root}}mcp/index.html"{{if eq .Section "mcp"}} class="on"{{end}}>MCP 课程</a>
     <a href="{{.Root}}mpc/index.html"{{if eq .Section "mpc"}} class="on"{{end}}>MPC 资料</a>
+    <a href="{{.Root}}crypto/index.html"{{if eq .Section "crypto"}} class="on"{{end}}>密码学笔记</a>
   </nav>
 </header>
 <div class="wrap{{if not .Nav}} single{{end}}{{if .TOC}} has-toc{{end}}">

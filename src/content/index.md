@@ -1,6 +1,6 @@
 # 学习笔记
 
-两套从零开始的学习材料，面向熟悉后端开发（主要是 Go）的工程师。
+从零开始的学习材料，面向熟悉后端开发（主要是 Go）的工程师。
 
 <div class="cards">
 <a class="card" href="mcp/index.html">
@@ -11,9 +11,13 @@
 <strong>MPC 学习资料</strong>
 <span>Multi-Party Computation：私钥从不完整存在的钱包。一份概念讲解，加一份 8 周的动手学习计划。</span>
 </a>
+<a class="card" href="crypto/index.html">
+<strong>密码学笔记</strong>
+<span>工作中遇到的密码学概念，一个概念一篇。第一篇：HKDF，从一把主密钥派生出很多把密钥。</span>
+</a>
 </div>
 
-这两个缩写只差一个字母顺序，但完全是两回事：
+MCP 和 MPC 这两个缩写只差一个字母顺序，但完全是两回事：
 
 | | MCP | MPC |
 |---|---|---|
