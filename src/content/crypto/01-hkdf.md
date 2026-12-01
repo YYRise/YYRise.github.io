@@ -201,6 +201,121 @@ HMAC(K, m) = H( (K ⊕ opad) ‖ H( (K ⊕ ipad) ‖ m ) )
 
 简单说就是用密钥的两种变形，套两层哈希。为什么不直接 `H(K ‖ m)`？因为 SHA-256 这类哈希有"长度扩展攻击"：知道 `H(K ‖ m)`，不需要 K 也能算出 `H(K ‖ m ‖ 追加内容)`。套两层就堵住了这个问题。
 
+**长度扩展攻击的例子**
+
+假设某个服务用 `sig = SHA256(secret ‖ 请求参数)` 给请求签名。攻击者截获了一条合法请求：
+
+```
+请求参数: user=alice&amount=100
+签名:     958cd0ee...5fa646b5
+```
+
+攻击者不知道 secret，但能伪造一条 `amount=1000000` 的请求，签名照样验证通过。原因在于 SHA-256 的算法本身：
+
+1. 它把输入切成 64 字节一块，从固定的初始状态出发，每吃进一块就更新一次内部状态（8 个 32 位整数）；
+2. 最后一块后面要补"填充"：一个 `0x80`、若干 `0x00`，再加 8 字节的输入总长度；
+3. **输出就是最后的内部状态**，原样吐出来。
+
+所以拿到 `sig`，就等于拿到了"吃完 `secret ‖ 请求参数 ‖ 填充` 之后"的内部状态。把它当作起点，接着往里喂新内容，算出来的结果和服务端从头计算 `secret ‖ 请求参数 ‖ 填充 ‖ 新内容` 完全一样。攻击者唯一要知道的是 secret 的**长度**（用来算填充），不知道也可以从 1 开始一个个试。
+
+伪造的请求长这样（中间那串就是填充）：
+
+```
+user=alice&amount=100\x80\x00\x00...\x00\x01(&amount=1000000
+```
+
+很多 Web 框架遇到重复参数时取最后一个值，服务端就会读到 `amount=1000000`。
+
+可以跑一下这段 Go 代码亲眼看看。它借用了标准库 `sha256` 的状态序列化格式，把签名"塞回"哈希里接着算：
+
+```go
+package main
+
+import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding"
+	"encoding/binary"
+	"fmt"
+	"hash"
+)
+
+// 服务端的密钥，攻击者不知道内容，只知道（或猜出）长度是 16
+var secret = []byte("s3cr3t-key-16byt")
+
+// 错误的签名方式：sig = SHA256(secret ‖ msg)
+func naiveSign(msg []byte) []byte {
+	h := sha256.Sum256(append(append([]byte{}, secret...), msg...))
+	return h[:]
+}
+
+// sha256Padding 返回 SHA-256 给 n 字节输入补的填充：0x80、若干 0x00、8 字节的比特长度
+func sha256Padding(n int) []byte {
+	pad := []byte{0x80}
+	for (n+len(pad))%64 != 56 {
+		pad = append(pad, 0)
+	}
+	return binary.BigEndian.AppendUint64(pad, uint64(n)*8)
+}
+
+// resume 把一个 SHA-256 输出还原成哈希的内部状态，好"接着算"。
+// 借用标准库的状态序列化格式："sha\x03" | 32 字节状态 | 64 字节缓冲 | 8 字节已处理长度
+func resume(sum []byte, processed int) hash.Hash {
+	state := append([]byte("sha\x03"), sum...)
+	state = append(state, make([]byte, 64)...)
+	state = binary.BigEndian.AppendUint64(state, uint64(processed))
+	h := sha256.New()
+	if err := h.(encoding.BinaryUnmarshaler).UnmarshalBinary(state); err != nil {
+		panic(err)
+	}
+	return h
+}
+
+func main() {
+	// 1. 攻击者截获一条合法请求和它的签名
+	msg := []byte("user=alice&amount=100")
+	sig := naiveSign(msg)
+
+	// 2. 攻击者构造新消息：原消息 ‖ 填充 ‖ 追加内容
+	const keyLen = 16
+	pad := sha256Padding(keyLen + len(msg))
+	extra := []byte("&amount=1000000")
+	forged := append(append(append([]byte{}, msg...), pad...), extra...)
+
+	// 3. 从旧签名接着算，全程没用到 secret
+	h := resume(sig, keyLen+len(msg)+len(pad))
+	h.Write(extra)
+	forgedSig := h.Sum(nil)
+
+	fmt.Printf("伪造消息: %q\n", forged)
+	fmt.Println("H(K‖m) 验证通过:", hmac.Equal(naiveSign(forged), forgedSig))
+
+	// 4. 同样的手法对 HMAC 无效
+	mac := hmac.New(sha256.New, secret)
+	mac.Write(msg)
+	h2 := resume(mac.Sum(nil), keyLen+len(msg)+len(pad))
+	h2.Write(extra)
+	mac.Reset()
+	mac.Write(forged)
+	fmt.Println("HMAC 验证通过:", hmac.Equal(mac.Sum(nil), h2.Sum(nil)))
+}
+```
+
+输出：
+
+```
+伪造消息: "user=alice&amount=100\x80\x00...\x00\x01(&amount=1000000"
+H(K‖m) 验证通过: true
+HMAC 验证通过: false
+```
+
+HMAC 为什么不怕？HMAC 对外输出的是**外层**哈希 `H((K ⊕ opad) ‖ 内层结果)` 的状态。攻击者能接着外层往下算，但得到的是"内层结果后面多了一段"的哈希，而服务端验证伪造消息时，会先用 K 重算整个内层，再套外层，两者对不上。想让它们对上，就得知道内层的值，而内层算的时候用了 K。
+
+另外几点：
+
+- SHA-512、SHA-256 都有这个问题；SHA-3、BLAKE2/3 的设计天然不受影响，截断输出的 SHA-512/256 也不受影响；
+- 结论不变：**要用密钥做签名，就用 HMAC**，不要自己拼 `H(key ‖ msg)`。
+
 用 Go 时不用自己实现，标准库 `crypto/hmac` 就有。
 
 </details>

@@ -340,6 +340,104 @@
 <li><code>‖</code> 表示拼接，<code>⊕</code> 表示异或。</li>
 </ul>
 <p>简单说就是用密钥的两种变形，套两层哈希。为什么不直接 <code>H(K ‖ m)</code>？因为 SHA-256 这类哈希有&quot;长度扩展攻击&quot;：知道 <code>H(K ‖ m)</code>，不需要 K 也能算出 <code>H(K ‖ m ‖ 追加内容)</code>。套两层就堵住了这个问题。</p>
+<p><strong>长度扩展攻击的例子</strong></p>
+<p>假设某个服务用 <code>sig = SHA256(secret ‖ 请求参数)</code> 给请求签名。攻击者截获了一条合法请求：</p>
+<pre><code>请求参数: user=alice&amp;amount=100
+签名:     958cd0ee...5fa646b5
+</code></pre>
+<p>攻击者不知道 secret，但能伪造一条 <code>amount=1000000</code> 的请求，签名照样验证通过。原因在于 SHA-256 的算法本身：</p>
+<ol>
+<li>它把输入切成 64 字节一块，从固定的初始状态出发，每吃进一块就更新一次内部状态（8 个 32 位整数）；</li>
+<li>最后一块后面要补&quot;填充&quot;：一个 <code>0x80</code>、若干 <code>0x00</code>，再加 8 字节的输入总长度；</li>
+<li><strong>输出就是最后的内部状态</strong>，原样吐出来。</li>
+</ol>
+<p>所以拿到 <code>sig</code>，就等于拿到了&quot;吃完 <code>secret ‖ 请求参数 ‖ 填充</code> 之后&quot;的内部状态。把它当作起点，接着往里喂新内容，算出来的结果和服务端从头计算 <code>secret ‖ 请求参数 ‖ 填充 ‖ 新内容</code> 完全一样。攻击者唯一要知道的是 secret 的<strong>长度</strong>（用来算填充），不知道也可以从 1 开始一个个试。</p>
+<p>伪造的请求长这样（中间那串就是填充）：</p>
+<pre><code>user=alice&amp;amount=100\x80\x00\x00...\x00\x01(&amp;amount=1000000
+</code></pre>
+<p>很多 Web 框架遇到重复参数时取最后一个值，服务端就会读到 <code>amount=1000000</code>。</p>
+<p>可以跑一下这段 Go 代码亲眼看看。它借用了标准库 <code>sha256</code> 的状态序列化格式，把签名&quot;塞回&quot;哈希里接着算：</p>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">package</span> <span class="nx">main</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="p">(</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;crypto/hmac&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;crypto/sha256&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;encoding&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;encoding/binary&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;fmt&#34;</span>
+</span></span><span class="line"><span class="cl">	<span class="s">&#34;hash&#34;</span>
+</span></span><span class="line"><span class="cl"><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">// 服务端的密钥，攻击者不知道内容，只知道（或猜出）长度是 16
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">var</span> <span class="nx">secret</span> <span class="p">=</span> <span class="p">[]</span><span class="nb">byte</span><span class="p">(</span><span class="s">&#34;s3cr3t-key-16byt&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">// 错误的签名方式：sig = SHA256(secret ‖ msg)
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">func</span> <span class="nf">naiveSign</span><span class="p">(</span><span class="nx">msg</span> <span class="p">[]</span><span class="kt">byte</span><span class="p">)</span> <span class="p">[]</span><span class="kt">byte</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">h</span> <span class="o">:=</span> <span class="nx">sha256</span><span class="p">.</span><span class="nf">Sum256</span><span class="p">(</span><span class="nb">append</span><span class="p">(</span><span class="nb">append</span><span class="p">([]</span><span class="kt">byte</span><span class="p">{},</span> <span class="nx">secret</span><span class="o">...</span><span class="p">),</span> <span class="nx">msg</span><span class="o">...</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">h</span><span class="p">[:]</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">// sha256Padding 返回 SHA-256 给 n 字节输入补的填充：0x80、若干 0x00、8 字节的比特长度
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">func</span> <span class="nf">sha256Padding</span><span class="p">(</span><span class="nx">n</span> <span class="kt">int</span><span class="p">)</span> <span class="p">[]</span><span class="kt">byte</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">pad</span> <span class="o">:=</span> <span class="p">[]</span><span class="kt">byte</span><span class="p">{</span><span class="mh">0x80</span><span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">for</span> <span class="p">(</span><span class="nx">n</span><span class="o">+</span><span class="nb">len</span><span class="p">(</span><span class="nx">pad</span><span class="p">))</span><span class="o">%</span><span class="mi">64</span> <span class="o">!=</span> <span class="mi">56</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nx">pad</span> <span class="p">=</span> <span class="nb">append</span><span class="p">(</span><span class="nx">pad</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">binary</span><span class="p">.</span><span class="nx">BigEndian</span><span class="p">.</span><span class="nf">AppendUint64</span><span class="p">(</span><span class="nx">pad</span><span class="p">,</span> <span class="nb">uint64</span><span class="p">(</span><span class="nx">n</span><span class="p">)</span><span class="o">*</span><span class="mi">8</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="c1">// resume 把一个 SHA-256 输出还原成哈希的内部状态，好&#34;接着算&#34;。
+</span></span></span><span class="line"><span class="cl"><span class="c1">// 借用标准库的状态序列化格式：&#34;sha\x03&#34; | 32 字节状态 | 64 字节缓冲 | 8 字节已处理长度
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">func</span> <span class="nf">resume</span><span class="p">(</span><span class="nx">sum</span> <span class="p">[]</span><span class="kt">byte</span><span class="p">,</span> <span class="nx">processed</span> <span class="kt">int</span><span class="p">)</span> <span class="nx">hash</span><span class="p">.</span><span class="nx">Hash</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">state</span> <span class="o">:=</span> <span class="nb">append</span><span class="p">([]</span><span class="nb">byte</span><span class="p">(</span><span class="s">&#34;sha\x03&#34;</span><span class="p">),</span> <span class="nx">sum</span><span class="o">...</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">state</span> <span class="p">=</span> <span class="nb">append</span><span class="p">(</span><span class="nx">state</span><span class="p">,</span> <span class="nb">make</span><span class="p">([]</span><span class="kt">byte</span><span class="p">,</span> <span class="mi">64</span><span class="p">)</span><span class="o">...</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">state</span> <span class="p">=</span> <span class="nx">binary</span><span class="p">.</span><span class="nx">BigEndian</span><span class="p">.</span><span class="nf">AppendUint64</span><span class="p">(</span><span class="nx">state</span><span class="p">,</span> <span class="nb">uint64</span><span class="p">(</span><span class="nx">processed</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">h</span> <span class="o">:=</span> <span class="nx">sha256</span><span class="p">.</span><span class="nf">New</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">h</span><span class="p">.(</span><span class="nx">encoding</span><span class="p">.</span><span class="nx">BinaryUnmarshaler</span><span class="p">).</span><span class="nf">UnmarshalBinary</span><span class="p">(</span><span class="nx">state</span><span class="p">);</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">		<span class="nb">panic</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="p">}</span>
+</span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">h</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">main</span><span class="p">()</span> <span class="p">{</span>
+</span></span><span class="line"><span class="cl">	<span class="c1">// 1. 攻击者截获一条合法请求和它的签名
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="nx">msg</span> <span class="o">:=</span> <span class="p">[]</span><span class="nb">byte</span><span class="p">(</span><span class="s">&#34;user=alice&amp;amount=100&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">sig</span> <span class="o">:=</span> <span class="nf">naiveSign</span><span class="p">(</span><span class="nx">msg</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="c1">// 2. 攻击者构造新消息：原消息 ‖ 填充 ‖ 追加内容
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="kd">const</span> <span class="nx">keyLen</span> <span class="p">=</span> <span class="mi">16</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">pad</span> <span class="o">:=</span> <span class="nf">sha256Padding</span><span class="p">(</span><span class="nx">keyLen</span> <span class="o">+</span> <span class="nb">len</span><span class="p">(</span><span class="nx">msg</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">extra</span> <span class="o">:=</span> <span class="p">[]</span><span class="nb">byte</span><span class="p">(</span><span class="s">&#34;&amp;amount=1000000&#34;</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">forged</span> <span class="o">:=</span> <span class="nb">append</span><span class="p">(</span><span class="nb">append</span><span class="p">(</span><span class="nb">append</span><span class="p">([]</span><span class="kt">byte</span><span class="p">{},</span> <span class="nx">msg</span><span class="o">...</span><span class="p">),</span> <span class="nx">pad</span><span class="o">...</span><span class="p">),</span> <span class="nx">extra</span><span class="o">...</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="c1">// 3. 从旧签名接着算，全程没用到 secret
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="nx">h</span> <span class="o">:=</span> <span class="nf">resume</span><span class="p">(</span><span class="nx">sig</span><span class="p">,</span> <span class="nx">keyLen</span><span class="o">+</span><span class="nb">len</span><span class="p">(</span><span class="nx">msg</span><span class="p">)</span><span class="o">+</span><span class="nb">len</span><span class="p">(</span><span class="nx">pad</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">h</span><span class="p">.</span><span class="nf">Write</span><span class="p">(</span><span class="nx">extra</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">forgedSig</span> <span class="o">:=</span> <span class="nx">h</span><span class="p">.</span><span class="nf">Sum</span><span class="p">(</span><span class="kc">nil</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Printf</span><span class="p">(</span><span class="s">&#34;伪造消息: %q\n&#34;</span><span class="p">,</span> <span class="nx">forged</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="s">&#34;H(K‖m) 验证通过:&#34;</span><span class="p">,</span> <span class="nx">hmac</span><span class="p">.</span><span class="nf">Equal</span><span class="p">(</span><span class="nf">naiveSign</span><span class="p">(</span><span class="nx">forged</span><span class="p">),</span> <span class="nx">forgedSig</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">
+</span></span><span class="line"><span class="cl">	<span class="c1">// 4. 同样的手法对 HMAC 无效
+</span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="nx">mac</span> <span class="o">:=</span> <span class="nx">hmac</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="nx">sha256</span><span class="p">.</span><span class="nx">New</span><span class="p">,</span> <span class="nx">secret</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">mac</span><span class="p">.</span><span class="nf">Write</span><span class="p">(</span><span class="nx">msg</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">h2</span> <span class="o">:=</span> <span class="nf">resume</span><span class="p">(</span><span class="nx">mac</span><span class="p">.</span><span class="nf">Sum</span><span class="p">(</span><span class="kc">nil</span><span class="p">),</span> <span class="nx">keyLen</span><span class="o">+</span><span class="nb">len</span><span class="p">(</span><span class="nx">msg</span><span class="p">)</span><span class="o">+</span><span class="nb">len</span><span class="p">(</span><span class="nx">pad</span><span class="p">))</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">h2</span><span class="p">.</span><span class="nf">Write</span><span class="p">(</span><span class="nx">extra</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">mac</span><span class="p">.</span><span class="nf">Reset</span><span class="p">()</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">mac</span><span class="p">.</span><span class="nf">Write</span><span class="p">(</span><span class="nx">forged</span><span class="p">)</span>
+</span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="s">&#34;HMAC 验证通过:&#34;</span><span class="p">,</span> <span class="nx">hmac</span><span class="p">.</span><span class="nf">Equal</span><span class="p">(</span><span class="nx">mac</span><span class="p">.</span><span class="nf">Sum</span><span class="p">(</span><span class="kc">nil</span><span class="p">),</span> <span class="nx">h2</span><span class="p">.</span><span class="nf">Sum</span><span class="p">(</span><span class="kc">nil</span><span class="p">)))</span>
+</span></span><span class="line"><span class="cl"><span class="p">}</span>
+</span></span></code></pre><p>输出：</p>
+<pre><code>伪造消息: &quot;user=alice&amp;amount=100\x80\x00...\x00\x01(&amp;amount=1000000&quot;
+H(K‖m) 验证通过: true
+HMAC 验证通过: false
+</code></pre>
+<p>HMAC 为什么不怕？HMAC 对外输出的是<strong>外层</strong>哈希 <code>H((K ⊕ opad) ‖ 内层结果)</code> 的状态。攻击者能接着外层往下算，但得到的是&quot;内层结果后面多了一段&quot;的哈希，而服务端验证伪造消息时，会先用 K 重算整个内层，再套外层，两者对不上。想让它们对上，就得知道内层的值，而内层算的时候用了 K。</p>
+<p>另外几点：</p>
+<ul>
+<li>SHA-512、SHA-256 都有这个问题；SHA-3、BLAKE2/3 的设计天然不受影响，截断输出的 SHA-512/256 也不受影响；</li>
+<li>结论不变：<strong>要用密钥做签名，就用 HMAC</strong>，不要自己拼 <code>H(key ‖ msg)</code>。</li>
+</ul>
 <p>用 Go 时不用自己实现，标准库 <code>crypto/hmac</code> 就有。</p>
 </details>
 <hr>
