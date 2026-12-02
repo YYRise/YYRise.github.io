@@ -154,9 +154,13 @@ sequenceDiagram
 <p>绝大多数 server 只需要 Tools，本课程也只讲 Tools。</p>
 <h2 id="底层json-rpc-20">底层：JSON-RPC 2.0</h2>
 <p>MCP 的消息格式是 JSON-RPC 2.0。一次工具调用在线路上是这样的：</p>
+<details class="code"><summary>JSON 代码 · 1 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span><span class="nt">&#34;jsonrpc&#34;</span><span class="p">:</span><span class="s2">&#34;2.0&#34;</span><span class="p">,</span><span class="nt">&#34;id&#34;</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span><span class="nt">&#34;method&#34;</span><span class="p">:</span><span class="s2">&#34;tools/call&#34;</span><span class="p">,</span><span class="nt">&#34;params&#34;</span><span class="p">:{</span><span class="nt">&#34;name&#34;</span><span class="p">:</span><span class="s2">&#34;hello&#34;</span><span class="p">,</span><span class="nt">&#34;arguments&#34;</span><span class="p">:{</span><span class="nt">&#34;name&#34;</span><span class="p">:</span><span class="s2">&#34;Gopher&#34;</span><span class="p">}}}</span>
-</span></span></code></pre><pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span><span class="nt">&#34;jsonrpc&#34;</span><span class="p">:</span><span class="s2">&#34;2.0&#34;</span><span class="p">,</span><span class="nt">&#34;id&#34;</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span><span class="nt">&#34;result&#34;</span><span class="p">:{</span><span class="nt">&#34;content&#34;</span><span class="p">:[{</span><span class="nt">&#34;type&#34;</span><span class="p">:</span><span class="s2">&#34;text&#34;</span><span class="p">,</span><span class="nt">&#34;text&#34;</span><span class="p">:</span><span class="s2">&#34;{\&#34;greeting\&#34;:\&#34;Hello, Gopher!\&#34;}&#34;</span><span class="p">}],</span><span class="nt">&#34;structuredContent&#34;</span><span class="p">:{</span><span class="nt">&#34;greeting&#34;</span><span class="p">:</span><span class="s2">&#34;Hello, Gopher!&#34;</span><span class="p">}}}</span>
-</span></span></code></pre><p>平时由 SDK 处理这一层，你不用手写。但调试时能看懂它很有用。</p>
+</span></span></code></pre></details>
+<details class="code"><summary>JSON 代码 · 1 行</summary>
+<pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="p">{</span><span class="nt">&#34;jsonrpc&#34;</span><span class="p">:</span><span class="s2">&#34;2.0&#34;</span><span class="p">,</span><span class="nt">&#34;id&#34;</span><span class="p">:</span><span class="mi">3</span><span class="p">,</span><span class="nt">&#34;result&#34;</span><span class="p">:{</span><span class="nt">&#34;content&#34;</span><span class="p">:[{</span><span class="nt">&#34;type&#34;</span><span class="p">:</span><span class="s2">&#34;text&#34;</span><span class="p">,</span><span class="nt">&#34;text&#34;</span><span class="p">:</span><span class="s2">&#34;{\&#34;greeting\&#34;:\&#34;Hello, Gopher!\&#34;}&#34;</span><span class="p">}],</span><span class="nt">&#34;structuredContent&#34;</span><span class="p">:{</span><span class="nt">&#34;greeting&#34;</span><span class="p">:</span><span class="s2">&#34;Hello, Gopher!&#34;</span><span class="p">}}}</span>
+</span></span></code></pre></details>
+<p>平时由 SDK 处理这一层，你不用手写。但调试时能看懂它很有用。</p>
 <h2 id="两种传输方式">两种传输方式</h2>
 <table>
 <thead>
@@ -227,10 +231,13 @@ sequenceDiagram
 </pre>
 <h2 id="动手hello-工具">动手：hello 工具</h2>
 <p>新建项目并引入 SDK：</p>
+<details class="code"><summary>Shell 代码 · 3 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">mkdir mcp-notes <span class="o">&amp;&amp;</span> <span class="nb">cd</span> mcp-notes
 </span></span><span class="line"><span class="cl">go mod init mcp-notes
 </span></span><span class="line"><span class="cl">go get github.com/modelcontextprotocol/go-sdk@v1.8.0
-</span></span></code></pre><p><code>cmd/hello/main.go</code>：</p>
+</span></span></code></pre></details>
+<p><code>cmd/hello/main.go</code>：</p>
+<details class="code"><summary>Go 代码 · 33 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">package</span> <span class="nx">main</span>
 </span></span><span class="line"><span class="cl">
 </span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="p">(</span>
@@ -264,7 +271,8 @@ sequenceDiagram
 </span></span><span class="line"><span class="cl">		<span class="nx">log</span><span class="p">.</span><span class="nf">Fatal</span><span class="p">(</span><span class="nx">err</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl">	<span class="p">}</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>逐段看：</p>
+</span></span></code></pre></details>
+<p>逐段看：</p>
 <ul>
 <li><strong><code>helloArgs</code> / <code>helloResult</code></strong>：工具的输入和输出。SDK 根据这两个 struct 自动生成 JSON Schema：<code>json</code> tag 决定字段名，<code>jsonschema</code> tag 是给模型看的字段说明</li>
 <li><strong>处理函数的签名</strong>：<code>func(ctx, req, 输入) (*mcp.CallToolResult, 输出, error)</code>。第一个返回值填 <code>nil</code> 时，SDK 会用&quot;输出&quot;自动组装结果</li>
@@ -276,12 +284,16 @@ sequenceDiagram
 </blockquote>
 <h2 id="调试inspector">调试：Inspector</h2>
 <p>Inspector 是官方的调试界面，可以不经过模型，直接查看和调用工具：</p>
+<details class="code"><summary>Shell 代码 · 2 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">go build -o bin/hello ./cmd/hello
 </span></span><span class="line"><span class="cl">npx @modelcontextprotocol/inspector ./bin/hello
-</span></span></code></pre><p>浏览器打开后，在 Tools 页点 List Tools，能看到 <code>hello</code> 和 SDK 生成的 schema；填入 name 再点 Run Tool，能看到返回值。</p>
+</span></span></code></pre></details>
+<p>浏览器打开后，在 Tools 页点 List Tools，能看到 <code>hello</code> 和 SDK 生成的 schema；填入 name 再点 Run Tool，能看到返回值。</p>
 <h2 id="接入-claude-code">接入 Claude Code</h2>
+<details class="code"><summary>Shell 代码 · 1 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">claude mcp add hello -- /绝对路径/mcp-notes/bin/hello
-</span></span></code></pre><p>然后启动 Claude Code，输入 <code>/mcp</code> 确认 server 已连接，再说一句&quot;用 hello 工具跟 Gopher 打个招呼&quot;。</p>
+</span></span></code></pre></details>
+<p>然后启动 Claude Code，输入 <code>/mcp</code> 确认 server 已连接，再说一句&quot;用 hello 工具跟 Gopher 打个招呼&quot;。</p>
 <p>改了代码之后要重新 <code>go build</code>，并让客户端重新连接 server。</p>
 <h2 id="检查问题">检查问题</h2>
 <ol>

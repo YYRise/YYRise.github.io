@@ -48,6 +48,7 @@
 <p>MCP server 应该是一层<strong>薄薄的适配层</strong>：校验参数、确认身份、调用后台、把结果翻译成模型好理解的形式。业务规则留在后台，不要在 MCP 层重新实现一遍，更不要绕过后台直接读写数据库。</p>
 <p>这样做的原因：后台已有的权限检查、数据校验和审计会自动生效；后台改了规则，MCP 层不用跟着改。</p>
 <h2 id="用接口隔开">用接口隔开</h2>
+<details class="code"><summary>Go 代码 · 16 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">Note</span> <span class="kd">struct</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">ID</span>     <span class="kt">string</span> <span class="s">`json:&#34;id&#34;`</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Title</span>  <span class="kt">string</span> <span class="s">`json:&#34;title&#34;`</span>
@@ -64,7 +65,8 @@
 </span></span><span class="line"><span class="cl">	<span class="nf">CreateDraft</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">idemKey</span><span class="p">,</span> <span class="nx">title</span><span class="p">,</span> <span class="nx">body</span> <span class="kt">string</span><span class="p">)</span> <span class="p">(</span><span class="nx">Note</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl">	<span class="nf">RequestDelete</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">idemKey</span><span class="p">,</span> <span class="nx">noteID</span><span class="p">,</span> <span class="nx">reason</span> <span class="kt">string</span><span class="p">)</span> <span class="p">(</span><span class="nx">DeleteRequest</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>三个设计点：</p>
+</span></span></code></pre></details>
+<p>三个设计点：</p>
 <ul>
 <li><strong>接口由使用方定义</strong>。<code>Backend</code> 只列出 MCP 层用得到的方法，而不是后台的全部接口。这个列表本身就是&quot;AI 能做什么&quot;的清单，评审时一目了然</li>
 <li><strong>每个方法都带 <code>owner</code></strong>。调用者身份由 MCP 层确认后显式传入，后台据此过滤数据。不存在&quot;不带身份的查询&quot;</li>
@@ -82,9 +84,12 @@ flowchart LR
   I -.-|&#34;接口里没有&#34;| X[&#34;DeleteNote · PublishNote&lt;br/&gt;后台有的高风险能力，MCP 层拿不到&#34;]
 </pre>
 <p>处理函数通过一个小 struct 拿到后台：</p>
+<details class="code"><summary>Go 代码 · 1 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">handlers</span> <span class="kd">struct</span><span class="p">{</span> <span class="nx">b</span> <span class="nx">Backend</span> <span class="p">}</span>
-</span></span></code></pre><h2 id="两个实现">两个实现</h2>
+</span></span></code></pre></details>
+<h2 id="两个实现">两个实现</h2>
 <p><strong>内存实现</strong>用于测试和本地开发：</p>
+<details class="code"><summary>Go 代码 · 16 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1">// Memory is an in-memory Backend for tests and local runs.
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">type</span> <span class="nx">Memory</span> <span class="kd">struct</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">mu</span>    <span class="nx">sync</span><span class="p">.</span><span class="nx">Mutex</span>
@@ -101,7 +106,9 @@ flowchart LR
 </span></span><span class="line"><span class="cl">	<span class="p">}</span>
 </span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">n</span><span class="p">,</span> <span class="kc">nil</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p><strong>真实实现</strong>调用后台的 API。后台提供 gRPC 就用生成的客户端，提供 HTTP 就写一个 HTTP 客户端，对 MCP 层来说没有区别。一个 HTTP 版本的骨架：</p>
+</span></span></code></pre></details>
+<p><strong>真实实现</strong>调用后台的 API。后台提供 gRPC 就用生成的客户端，提供 HTTP 就写一个 HTTP 客户端，对 MCP 层来说没有区别。一个 HTTP 版本的骨架：</p>
+<details class="code"><summary>Go 代码 · 25 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">HTTPBackend</span> <span class="kd">struct</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">base</span> <span class="kt">string</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">http</span> <span class="o">*</span><span class="nx">http</span><span class="p">.</span><span class="nx">Client</span> <span class="c1">// set Timeout; never use http.DefaultClient
@@ -127,7 +134,8 @@ flowchart LR
 </span></span><span class="line"><span class="cl">	<span class="p">}</span>
 </span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">fmt</span><span class="p">.</span><span class="nf">Errorf</span><span class="p">(</span><span class="s">&#34;backend GET note: status %d&#34;</span><span class="p">,</span> <span class="nx">resp</span><span class="p">.</span><span class="nx">StatusCode</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>注意 <code>ErrNotFound</code>：两个实现把各自的&quot;找不到&quot;都翻译成同一个哨兵错误，上层只需要判断它。</p>
+</span></span></code></pre></details>
+<p>注意 <code>ErrNotFound</code>：两个实现把各自的&quot;找不到&quot;都翻译成同一个哨兵错误，上层只需要判断它。</p>
 <h2 id="超时与重试">超时与重试</h2>
 <ul>
 <li><strong>超时</strong>：每次后台调用都要有超时。用处理函数收到的 <code>ctx</code> 派生，客户端取消请求时后台调用也会随之取消</li>
@@ -135,6 +143,7 @@ flowchart LR
 </ul>
 <h2 id="错误映射">错误映射</h2>
 <p>后台返回的错误不能原样丢给模型，原因有两个：模型看不懂内部错误码；内部细节（SQL、堆栈、内网地址）不应该泄露出去。</p>
+<details class="code"><summary>Go 代码 · 10 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1">// toolError turns backend errors into messages the model can act on.
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="kd">func</span> <span class="nf">toolError</span><span class="p">(</span><span class="nx">err</span> <span class="kt">error</span><span class="p">)</span> <span class="kt">error</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="k">switch</span> <span class="p">{</span>
@@ -145,7 +154,8 @@ flowchart LR
 </span></span><span class="line"><span class="cl">	<span class="p">}</span>
 </span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;the notes service failed: do not retry, report this to the user&#34;</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>规则：</p>
+</span></span></code></pre></details>
+<p>规则：</p>
 <ul>
 <li>已知的业务错误：翻译成&quot;发生了什么 + 接下来怎么办&quot;</li>
 <li>未知错误：给一句通用的话，并明确告诉模型不要重试。<strong>原始错误写进日志</strong>，不要返回</li>

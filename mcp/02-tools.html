@@ -50,6 +50,7 @@
 </ol></details>
 <p>工具的质量几乎完全取决于三件事：<strong>schema 怎么定义、出错时返回什么、描述怎么写</strong>。这一课用 <code>list_notes</code> 和 <code>get_note</code> 把三件事讲清楚。</p>
 <h2 id="用-struct-定义-schema">用 struct 定义 schema</h2>
+<details class="code"><summary>Go 代码 · 16 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">ListNotesArgs</span> <span class="kd">struct</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Cursor</span> <span class="kt">string</span> <span class="s">`json:&#34;cursor,omitempty&#34; jsonschema:&#34;opaque cursor from a previous call; omit for the first page&#34;`</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Limit</span>  <span class="kt">int</span>    <span class="s">`json:&#34;limit,omitempty&#34; jsonschema:&#34;page size, 1-50, default 20&#34;`</span>
@@ -66,7 +67,8 @@
 </span></span><span class="line"><span class="cl">	<span class="nx">Total</span>      <span class="kt">int</span>           <span class="s">`json:&#34;total&#34;`</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">NextCursor</span> <span class="kt">string</span>        <span class="s">`json:&#34;next_cursor,omitempty&#34; jsonschema:&#34;pass this as cursor to get the next page; absent on the last page&#34;`</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>SDK 的推导规则：</p>
+</span></span></code></pre></details>
+<p>SDK 的推导规则：</p>
 <ul>
 <li><code>json</code> tag 里的名字就是参数名</li>
 <li>带 <code>omitempty</code> 的字段是<strong>可选</strong>参数，不带的是<strong>必填</strong>参数</li>
@@ -128,13 +130,16 @@ flowchart TD
   class OK good
 </pre>
 <p>所以错误信息是<strong>写给模型看的</strong>。对比两种写法：</p>
+<details class="code"><summary>Go 代码 · 5 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1">// Bad: the model learns nothing it can act on.
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;not found&#34;</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl">
 </span></span><span class="line"><span class="cl"><span class="c1">// Good: says what went wrong and what to do next.
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{},</span> <span class="nx">errors</span><span class="p">.</span><span class="nf">New</span><span class="p">(</span><span class="s">&#34;note not found: call list_notes to see valid ids&#34;</span><span class="p">)</span>
-</span></span></code></pre><p>好的错误信息要回答两个问题：出了什么问题，下一步该怎么办（换参数重试、换一个工具，还是放弃并告诉用户）。</p>
+</span></span></code></pre></details>
+<p>好的错误信息要回答两个问题：出了什么问题，下一步该怎么办（换参数重试、换一个工具，还是放弃并告诉用户）。</p>
 <h2 id="完整的-list-notes">完整的 list_notes</h2>
+<details class="code"><summary>Go 代码 · 30 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="p">(</span><span class="nx">h</span> <span class="nx">handlers</span><span class="p">)</span> <span class="nf">listNotes</span><span class="p">(</span><span class="nx">ctx</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">req</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolRequest</span><span class="p">,</span> <span class="nx">a</span> <span class="nx">ListNotesArgs</span><span class="p">)</span> <span class="p">(</span><span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">CallToolResult</span><span class="p">,</span> <span class="nx">ListNotesResult</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">owner</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nf">ownerOf</span><span class="p">(</span><span class="nx">ctx</span><span class="p">,</span> <span class="nx">req</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl">	<span class="k">if</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span>
@@ -165,7 +170,8 @@ flowchart TD
 </span></span><span class="line"><span class="cl">	<span class="p">}</span>
 </span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">out</span><span class="p">,</span> <span class="kc">nil</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p><code>ownerOf</code>（调用者是谁）在第 5 课讲，<code>h.b</code>（业务后台）和 <code>toolError</code> 在第 3 课讲。这里先看三个设计点。</p>
+</span></span></code></pre></details>
+<p><code>ownerOf</code>（调用者是谁）在第 5 课讲，<code>h.b</code>（业务后台）和 <code>toolError</code> 在第 3 课讲。这里先看三个设计点。</p>
 <h3 id="列表必须分页">列表必须分页</h3>
 <p>工具的返回值会原样进入模型的上下文。一次返回几千条记录，既浪费上下文，也会让模型抓不住重点。所以：</p>
 <ul>
@@ -178,12 +184,14 @@ flowchart TD
 <h3 id="空列表不是-null">空列表不是 null</h3>
 <p>注意 <code>make([]NoteSummary, 0, ...)</code>。Go 里 nil 切片序列化成 <code>null</code>，会违反输出 schema 里&quot;<code>notes</code> 是数组&quot;的约定。</p>
 <h2 id="工具的名称和描述">工具的名称和描述</h2>
+<details class="code"><summary>Go 代码 · 5 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">mcp</span><span class="p">.</span><span class="nf">AddTool</span><span class="p">(</span><span class="nx">s</span><span class="p">,</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Tool</span><span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Name</span><span class="p">:</span>        <span class="s">&#34;list_notes&#34;</span><span class="p">,</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Description</span><span class="p">:</span> <span class="s">&#34;List the caller&#39;s notes (id, title, status), newest id last. Returns one page; follow next_cursor for more. Use get_note to read a body.&#34;</span><span class="p">,</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Annotations</span><span class="p">:</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">ToolAnnotations</span><span class="p">{</span><span class="nx">ReadOnlyHint</span><span class="p">:</span> <span class="kc">true</span><span class="p">},</span>
 </span></span><span class="line"><span class="cl"><span class="p">},</span> <span class="nx">h</span><span class="p">.</span><span class="nx">listNotes</span><span class="p">)</span>
-</span></span></code></pre><ul>
+</span></span></code></pre></details>
+<ul>
 <li><strong>名称</strong>：<code>动词_名词</code>，全小写下划线。同一个 server 里保持一致的动词（<code>list_</code> / <code>get_</code> / <code>create_</code>）</li>
 <li><strong>描述</strong>：写清楚它返回什么、有什么限制、和相邻工具是什么关系。上面的描述直接告诉模型&quot;要读正文请用 <code>get_note</code>&quot;，省掉一次试错</li>
 <li><strong>Annotations</strong>：给宿主的提示。<code>ReadOnlyHint: true</code> 表示不修改任何东西，宿主可以据此决定是否需要用户确认。它只是提示，<strong>不是安全机制</strong>，真正的限制必须在 server 里实现</li>

@@ -91,6 +91,7 @@ flowchart LR
 <p>把自己业务里的每个操作归到这三级里，是设计 MCP server 时最重要的一步。拿不准时归到更高的一级。</p>
 <p>这种&quot;人在环路中&quot;（human in the loop）的做法依赖一个前提：<strong>确认和审批发生在 AI 接触不到的地方</strong>，比如你自己的应用界面或管理后台。如果&quot;确认&quot;也是一个 MCP 工具，那它就什么也没拦住。</p>
 <h2 id="草稿工具">草稿工具</h2>
+<details class="code"><summary>Go 代码 · 23 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">CreateDraftArgs</span> <span class="kd">struct</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Title</span>          <span class="kt">string</span> <span class="s">`json:&#34;title&#34; jsonschema:&#34;note title, at most 100 characters&#34;`</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Body</span>           <span class="kt">string</span> <span class="s">`json:&#34;body&#34; jsonschema:&#34;note body in plain text&#34;`</span>
@@ -114,8 +115,10 @@ flowchart LR
 </span></span><span class="line"><span class="cl">	<span class="p">}</span>
 </span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="kc">nil</span><span class="p">,</span> <span class="nx">n</span><span class="p">,</span> <span class="kc">nil</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>返回的笔记里 <code>status</code> 是 <code>draft</code>。模型从返回值就能知道这条笔记还没有发布，并如实告诉用户。</p>
+</span></span></code></pre></details>
+<p>返回的笔记里 <code>status</code> 是 <code>draft</code>。模型从返回值就能知道这条笔记还没有发布，并如实告诉用户。</p>
 <h2 id="申请工具">申请工具</h2>
+<details class="code"><summary>Go 代码 · 12 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">type</span> <span class="nx">DeleteRequest</span> <span class="kd">struct</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">ID</span>     <span class="kt">string</span> <span class="s">`json:&#34;id&#34;`</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">NoteID</span> <span class="kt">string</span> <span class="s">`json:&#34;note_id&#34;`</span>
@@ -128,8 +131,10 @@ flowchart LR
 </span></span><span class="line"><span class="cl">	<span class="nx">Reason</span>         <span class="kt">string</span> <span class="s">`json:&#34;reason&#34; jsonschema:&#34;why the note should be deleted; shown to the human reviewer&#34;`</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">IdempotencyKey</span> <span class="kt">string</span> <span class="s">`json:&#34;idempotency_key&#34; jsonschema:&#34;unique key for this request; reuse the same key when retrying&#34;`</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>这个工具做的事情只是往后台写一条&quot;待审批的删除申请&quot;。<code>reason</code> 是必填的，因为审批的人需要知道为什么。</p>
+</span></span></code></pre></details>
+<p>这个工具做的事情只是往后台写一条&quot;待审批的删除申请&quot;。<code>reason</code> 是必填的，因为审批的人需要知道为什么。</p>
 <h2 id="名称和描述要说实话">名称和描述要说实话</h2>
+<details class="code"><summary>Go 代码 · 10 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">mcp</span><span class="p">.</span><span class="nf">AddTool</span><span class="p">(</span><span class="nx">s</span><span class="p">,</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Tool</span><span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Name</span><span class="p">:</span>        <span class="s">&#34;create_note_draft&#34;</span><span class="p">,</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Description</span><span class="p">:</span> <span class="s">&#34;Create a note as a draft. Drafts are not published until a human publishes them in the app.&#34;</span><span class="p">,</span>
@@ -140,7 +145,8 @@ flowchart LR
 </span></span><span class="line"><span class="cl">	<span class="nx">Description</span><span class="p">:</span> <span class="s">&#34;Ask a human to delete a note. This only files a request with status pending; it never deletes anything.&#34;</span><span class="p">,</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">Annotations</span><span class="p">:</span> <span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">ToolAnnotations</span><span class="p">{</span><span class="nx">DestructiveHint</span><span class="p">:</span> <span class="o">&amp;</span><span class="nx">no</span><span class="p">,</span> <span class="nx">IdempotentHint</span><span class="p">:</span> <span class="kc">true</span><span class="p">},</span>
 </span></span><span class="line"><span class="cl"><span class="p">},</span> <span class="nx">h</span><span class="p">.</span><span class="nx">requestDelete</span><span class="p">)</span>
-</span></span></code></pre><p>工具叫 <code>request_note_deletion</code> 而不是 <code>delete_note</code>。如果名字是 <code>delete_note</code>，模型会告诉用户&quot;已经删除了&quot;，而实际上并没有。<strong>名称和描述必须准确反映工具真正做了什么</strong>，模型对用户说的话就是从这里来的。</p>
+</span></span></code></pre></details>
+<p>工具叫 <code>request_note_deletion</code> 而不是 <code>delete_note</code>。如果名字是 <code>delete_note</code>，模型会告诉用户&quot;已经删除了&quot;，而实际上并没有。<strong>名称和描述必须准确反映工具真正做了什么</strong>，模型对用户说的话就是从这里来的。</p>
 <p><code>DestructiveHint</code> 的默认值是 <code>true</code>，所以非破坏性的写工具要显式设成 <code>false</code>（<code>no := false</code>）。</p>
 <h2 id="高风险能力根本不暴露">高风险能力根本不暴露</h2>
 <p>回看第 3 课的 <code>Backend</code> 接口：里面没有 <code>DeleteNote</code>，也没有 <code>PublishNote</code>。这比&quot;有这个工具，但加一层检查&quot;可靠得多：</p>
@@ -152,6 +158,7 @@ flowchart LR
 <h2 id="幂等键">幂等键</h2>
 <p>网络会超时，模型会重试。没有幂等保护的话，一次&quot;创建草稿&quot;可能变成三条重复的草稿。</p>
 <p>做法是让调用方为每一次<strong>意图</strong>生成一个唯一的键，重试时使用同一个键：</p>
+<details class="code"><summary>Go 代码 · 10 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="p">(</span><span class="nx">m</span> <span class="o">*</span><span class="nx">Memory</span><span class="p">)</span> <span class="nf">CreateDraft</span><span class="p">(</span><span class="nx">_</span> <span class="nx">context</span><span class="p">.</span><span class="nx">Context</span><span class="p">,</span> <span class="nx">owner</span><span class="p">,</span> <span class="nx">idemKey</span><span class="p">,</span> <span class="nx">title</span><span class="p">,</span> <span class="nx">body</span> <span class="kt">string</span><span class="p">)</span> <span class="p">(</span><span class="nx">Note</span><span class="p">,</span> <span class="kt">error</span><span class="p">)</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">m</span><span class="p">.</span><span class="nx">mu</span><span class="p">.</span><span class="nf">Lock</span><span class="p">()</span>
 </span></span><span class="line"><span class="cl">	<span class="k">defer</span> <span class="nx">m</span><span class="p">.</span><span class="nx">mu</span><span class="p">.</span><span class="nf">Unlock</span><span class="p">()</span>
@@ -162,7 +169,8 @@ flowchart LR
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="nx">m</span><span class="p">.</span><span class="nx">drafts</span><span class="p">[</span><span class="nx">owner</span><span class="o">+</span><span class="s">&#34;/&#34;</span><span class="o">+</span><span class="nx">idemKey</span><span class="p">]</span> <span class="p">=</span> <span class="nx">n</span>
 </span></span><span class="line"><span class="cl">	<span class="k">return</span> <span class="nx">n</span><span class="p">,</span> <span class="kc">nil</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>要点：</p>
+</span></span></code></pre></details>
+<p>要点：</p>
 <ul>
 <li>键的作用域是&quot;用户 + 键&quot;，不同用户的键互不影响</li>
 <li>重复的键返回<strong>第一次的结果</strong>，而不是报错。调用方并不知道第一次是否成功，它需要的是结果</li>

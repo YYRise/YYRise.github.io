@@ -109,6 +109,7 @@ flowchart LR
 <p><strong>结论：新项目直接用无状态。</strong> 它符合协议的发展方向，在 Kubernetes 这类环境里可以随意扩缩容，负载均衡器不需要任何特殊配置。代价是不能用&quot;服务端主动问客户端&quot;的那些功能，而工具型 server 用不到它们。</p>
 <p>在 Go SDK 里，<code>2026-07-28</code> 版本的请求<strong>只有</strong>在 <code>Stateless: true</code> 时才会被接受。</p>
 <h2 id="代码">代码</h2>
+<details class="code"><summary>Go 代码 · 9 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">mcpHandler</span> <span class="o">:=</span> <span class="nx">mcp</span><span class="p">.</span><span class="nf">NewStreamableHTTPHandler</span><span class="p">(</span>
 </span></span><span class="line"><span class="cl">	<span class="kd">func</span><span class="p">(</span><span class="o">*</span><span class="nx">http</span><span class="p">.</span><span class="nx">Request</span><span class="p">)</span> <span class="o">*</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">Server</span> <span class="p">{</span> <span class="k">return</span> <span class="nx">server</span> <span class="p">},</span>
 </span></span><span class="line"><span class="cl">	<span class="o">&amp;</span><span class="nx">mcp</span><span class="p">.</span><span class="nx">StreamableHTTPOptions</span><span class="p">{</span><span class="nx">Stateless</span><span class="p">:</span> <span class="kc">true</span><span class="p">,</span> <span class="nx">JSONResponse</span><span class="p">:</span> <span class="kc">true</span><span class="p">,</span> <span class="nx">MaxRequestBodyBytes</span><span class="p">:</span> <span class="mi">1</span> <span class="o">&lt;&lt;</span> <span class="mi">20</span><span class="p">},</span>
@@ -118,7 +119,8 @@ flowchart LR
 </span></span><span class="line"><span class="cl"><span class="nx">mux</span><span class="p">.</span><span class="nf">HandleFunc</span><span class="p">(</span><span class="s">&#34;/healthz&#34;</span><span class="p">,</span> <span class="kd">func</span><span class="p">(</span><span class="nx">w</span> <span class="nx">http</span><span class="p">.</span><span class="nx">ResponseWriter</span><span class="p">,</span> <span class="nx">_</span> <span class="o">*</span><span class="nx">http</span><span class="p">.</span><span class="nx">Request</span><span class="p">)</span> <span class="p">{</span> <span class="nx">w</span><span class="p">.</span><span class="nf">WriteHeader</span><span class="p">(</span><span class="nx">http</span><span class="p">.</span><span class="nx">StatusOK</span><span class="p">)</span> <span class="p">})</span>
 </span></span><span class="line"><span class="cl">
 </span></span><span class="line"><span class="cl"><span class="nx">srv</span> <span class="o">:=</span> <span class="o">&amp;</span><span class="nx">http</span><span class="p">.</span><span class="nx">Server</span><span class="p">{</span><span class="nx">Addr</span><span class="p">:</span> <span class="o">*</span><span class="nx">addr</span><span class="p">,</span> <span class="nx">Handler</span><span class="p">:</span> <span class="nx">mux</span><span class="p">,</span> <span class="nx">ReadHeaderTimeout</span><span class="p">:</span> <span class="mi">10</span> <span class="o">*</span> <span class="nx">time</span><span class="p">.</span><span class="nx">Second</span><span class="p">}</span>
-</span></span></code></pre><ul>
+</span></span></code></pre></details>
+<ul>
 <li><strong><code>NewStreamableHTTPHandler</code></strong> 返回一个标准的 <code>http.Handler</code>，可以和任何路由、中间件组合。第一个参数是&quot;为这个请求选哪个 server&quot;的函数，一般直接返回同一个</li>
 <li><strong><code>Stateless: true</code></strong>：无状态模式</li>
 <li><strong><code>JSONResponse: true</code></strong>：用 JSON 而不是 SSE 回复</li>
@@ -128,6 +130,7 @@ flowchart LR
 <p>SDK 默认开启了 DNS 重绑定防护：从本机地址进来、但 <code>Host</code> 头不是本机的请求会被拒绝。不要关掉它。</p>
 <h2 id="优雅退出">优雅退出</h2>
 <p>发版时，正在执行的工具调用应该跑完，而不是被直接切断：</p>
+<details class="code"><summary>Go 代码 · 12 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">ctx</span><span class="p">,</span> <span class="nx">stop</span> <span class="o">:=</span> <span class="nx">signal</span><span class="p">.</span><span class="nf">NotifyContext</span><span class="p">(</span><span class="nx">context</span><span class="p">.</span><span class="nf">Background</span><span class="p">(),</span> <span class="nx">os</span><span class="p">.</span><span class="nx">Interrupt</span><span class="p">,</span> <span class="nx">syscall</span><span class="p">.</span><span class="nx">SIGTERM</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="k">defer</span> <span class="nf">stop</span><span class="p">()</span>
 </span></span><span class="line"><span class="cl">
@@ -140,9 +143,11 @@ flowchart LR
 </span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">srv</span><span class="p">.</span><span class="nf">ListenAndServe</span><span class="p">();</span> <span class="p">!</span><span class="nx">errors</span><span class="p">.</span><span class="nf">Is</span><span class="p">(</span><span class="nx">err</span><span class="p">,</span> <span class="nx">http</span><span class="p">.</span><span class="nx">ErrServerClosed</span><span class="p">)</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">log</span><span class="p">.</span><span class="nf">Error</span><span class="p">(</span><span class="s">&#34;server stopped&#34;</span><span class="p">,</span> <span class="s">&#34;err&#34;</span><span class="p">,</span> <span class="nx">err</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p><code>srv.Shutdown</code> 会停止接收新连接，并等待进行中的请求结束，最多等 15 秒。</p>
+</span></span></code></pre></details>
+<p><code>srv.Shutdown</code> 会停止接收新连接，并等待进行中的请求结束，最多等 15 秒。</p>
 <h2 id="同一个二进制支持两种传输">同一个二进制支持两种传输</h2>
 <p>开发时用 stdio 更方便，所以保留它，用一个命令行参数切换：</p>
+<details class="code"><summary>Go 代码 · 8 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">addr</span> <span class="o">:=</span> <span class="nx">flag</span><span class="p">.</span><span class="nf">String</span><span class="p">(</span><span class="s">&#34;http&#34;</span><span class="p">,</span> <span class="s">&#34;&#34;</span><span class="p">,</span> <span class="s">&#34;listen address for Streamable HTTP, e.g. :8080; empty means stdio&#34;</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="nx">flag</span><span class="p">.</span><span class="nf">Parse</span><span class="p">()</span>
 </span></span><span class="line"><span class="cl">
@@ -151,18 +156,24 @@ flowchart LR
 </span></span><span class="line"><span class="cl">	<span class="k">return</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
 </span></span><span class="line"><span class="cl"><span class="c1">// ... HTTP setup as above
-</span></span></span></code></pre><p>工具的代码完全不用改，这正是把传输和业务分开的好处。</p>
+</span></span></span></code></pre></details>
+<p>工具的代码完全不用改，这正是把传输和业务分开的好处。</p>
 <h2 id="用-curl-验证">用 curl 验证</h2>
+<details class="code"><summary>Shell 代码 · 2 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">go build -o bin/notes ./cmd/notes
 </span></span><span class="line"><span class="cl">./bin/notes -http 127.0.0.1:8080
-</span></span></code></pre><p>另开一个终端：</p>
+</span></span></code></pre></details>
+<p>另开一个终端：</p>
+<details class="code"><summary>Shell 代码 · 4 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">curl -s http://127.0.0.1:8080/mcp <span class="se">\
 </span></span></span><span class="line"><span class="cl"><span class="se"></span>  -H <span class="s1">&#39;Content-Type: application/json&#39;</span> <span class="se">\
 </span></span></span><span class="line"><span class="cl"><span class="se"></span>  -H <span class="s1">&#39;Accept: application/json, text/event-stream&#39;</span> <span class="se">\
 </span></span></span><span class="line"><span class="cl"><span class="se"></span>  -d <span class="s1">&#39;{&#34;jsonrpc&#34;:&#34;2.0&#34;,&#34;id&#34;:1,&#34;method&#34;:&#34;tools/call&#34;,&#34;params&#34;:{&#34;name&#34;:&#34;list_notes&#34;,&#34;arguments&#34;:{}}}&#39;</span>
-</span></span></code></pre><p>无状态模式下不需要先握手，直接调用工具就行。（此时还没加鉴权，<code>list_notes</code> 会因为不知道调用者是谁而返回错误，这是预期行为，下一课解决。）</p>
+</span></span></code></pre></details>
+<p>无状态模式下不需要先握手，直接调用工具就行。（此时还没加鉴权，<code>list_notes</code> 会因为不知道调用者是谁而返回错误，这是预期行为，下一课解决。）</p>
 <p><code>Accept</code> 头必须同时包含 <code>application/json</code> 和 <code>text/event-stream</code>，这是协议的要求。</p>
 <h2 id="容器化">容器化</h2>
+<details class="code"><summary>Dockerfile 代码 · 11 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="k">FROM</span><span class="s"> golang:1.24 AS build</span><span class="err">
 </span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">WORKDIR</span><span class="s"> /src</span><span class="err">
 </span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">COPY</span> go.mod go.sum ./<span class="err">
@@ -174,7 +185,8 @@ flowchart LR
 </span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">COPY</span> --from<span class="o">=</span>build /notes /notes<span class="err">
 </span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">EXPOSE</span><span class="s"> 8080</span><span class="err">
 </span></span></span><span class="line"><span class="cl"><span class="err"></span><span class="k">ENTRYPOINT</span> <span class="p">[</span><span class="s2">&#34;/notes&#34;</span><span class="p">,</span> <span class="s2">&#34;-http&#34;</span><span class="p">,</span> <span class="s2">&#34;:8080&#34;</span><span class="p">]</span><span class="err">
-</span></span></span></code></pre><p>部署时的注意事项：</p>
+</span></span></span></code></pre></details>
+<p>部署时的注意事项：</p>
 <ul>
 <li><strong>必须走 HTTPS</strong>。TLS 通常由前面的负载均衡器或网关终止</li>
 <li>探针指向 <code>/healthz</code></li>
@@ -182,8 +194,10 @@ flowchart LR
 <li>日志写标准错误，用结构化格式（<code>slog.NewJSONHandler</code>）</li>
 </ul>
 <h2 id="接入-claude-code">接入 Claude Code</h2>
+<details class="code"><summary>Shell 代码 · 1 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl">claude mcp add --transport http notes https://你的域名/mcp
-</span></span></code></pre><h2 id="练习">练习</h2>
+</span></span></code></pre></details>
+<h2 id="练习">练习</h2>
 <ol>
 <li>本地启动两个实例（不同端口），交替向它们发请求，确认无状态模式下结果一致</li>
 <li>发一个超过 1 MB 的请求体，确认返回 413</li>

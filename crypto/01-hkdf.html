@@ -276,6 +276,7 @@
 <li><strong>高熵输入</strong>（随机密钥）：本来就猜不动，慢 KDF 只是白白浪费资源，用 HKDF 即可。</li>
 </ul>
 <h4 id="在-go-里生成高熵值">在 Go 里生成高熵值</h4>
+<details class="code"><summary>Go 代码 · 20 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">package</span> <span class="nx">main</span>
 </span></span><span class="line"><span class="cl">
 </span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="p">(</span>
@@ -296,7 +297,8 @@
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="c1">// Handy for tokens that must be typed or put in URLs.
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="nx">rand</span><span class="p">.</span><span class="nf">Text</span><span class="p">())</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>要点：</p>
+</span></span></code></pre></details>
+<p>要点：</p>
 <ul>
 <li>一定要用 <strong><code>crypto/rand</code></strong>，它从操作系统的安全随机源取数据；</li>
 <li><strong>不要用 <code>math/rand</code></strong> 生成任何密钥、token 或验证码，它是给模拟和测试用的，输出可以预测；</li>
@@ -357,6 +359,7 @@
 </code></pre>
 <p>很多 Web 框架遇到重复参数时取最后一个值，服务端就会读到 <code>amount=1000000</code>。</p>
 <p>可以跑一下这段 Go 代码亲眼看看。它借用了标准库 <code>sha256</code> 的状态序列化格式，把签名&quot;塞回&quot;哈希里接着算：</p>
+<details class="code"><summary>Go 代码 · 70 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">package</span> <span class="nx">main</span>
 </span></span><span class="line"><span class="cl">
 </span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="p">(</span>
@@ -427,7 +430,8 @@
 </span></span><span class="line"><span class="cl">	<span class="nx">mac</span><span class="p">.</span><span class="nf">Write</span><span class="p">(</span><span class="nx">forged</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="s">&#34;HMAC 验证通过:&#34;</span><span class="p">,</span> <span class="nx">hmac</span><span class="p">.</span><span class="nf">Equal</span><span class="p">(</span><span class="nx">mac</span><span class="p">.</span><span class="nf">Sum</span><span class="p">(</span><span class="kc">nil</span><span class="p">),</span> <span class="nx">h2</span><span class="p">.</span><span class="nf">Sum</span><span class="p">(</span><span class="kc">nil</span><span class="p">)))</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>输出：</p>
+</span></span></code></pre></details>
+<p>输出：</p>
 <pre><code>伪造消息: &quot;user=alice&amp;amount=100\x80\x00...\x00\x01(&amp;amount=1000000&quot;
 H(K‖m) 验证通过: true
 HMAC 验证通过: false
@@ -634,14 +638,17 @@ OKM  = T(1) ‖ T(2) ‖ T(3) ‖ ... 的前 L 字节
 <hr>
 <h2 id="6-用-go-实现">6. 用 Go 实现</h2>
 <p>Go 1.24 起，HKDF 进了标准库 <code>crypto/hkdf</code>，不再需要 <code>golang.org/x/crypto/hkdf</code>。</p>
+<details class="code"><summary>Go 代码 · 6 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="c1">// One call does Extract + Expand.
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="nx">key</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">hkdf</span><span class="p">.</span><span class="nf">Key</span><span class="p">(</span><span class="nx">sha512</span><span class="p">.</span><span class="nx">New</span><span class="p">,</span> <span class="nx">ikm</span><span class="p">,</span> <span class="nx">salt</span><span class="p">,</span> <span class="nx">info</span><span class="p">,</span> <span class="mi">32</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl">
 </span></span><span class="line"><span class="cl"><span class="c1">// Or the two steps separately.
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span><span class="nx">prk</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">hkdf</span><span class="p">.</span><span class="nf">Extract</span><span class="p">(</span><span class="nx">sha512</span><span class="p">.</span><span class="nx">New</span><span class="p">,</span> <span class="nx">ikm</span><span class="p">,</span> <span class="nx">salt</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="nx">okm</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">hkdf</span><span class="p">.</span><span class="nf">Expand</span><span class="p">(</span><span class="nx">sha512</span><span class="p">.</span><span class="nx">New</span><span class="p">,</span> <span class="nx">prk</span><span class="p">,</span> <span class="nx">info</span><span class="p">,</span> <span class="mi">32</span><span class="p">)</span>
-</span></span></code></pre><h3 id="61-手写一遍和标准库对答案">6.1 手写一遍，和标准库对答案</h3>
+</span></span></code></pre></details>
+<h3 id="61-手写一遍和标准库对答案">6.1 手写一遍，和标准库对答案</h3>
 <p>下面这段代码按第 3 节的公式手写 HKDF-SHA256，再和标准库的结果比对。输入用的是 RFC 5869 附录 A 的 Test Case 1。</p>
+<details class="code"><summary>Go 代码 · 41 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">package</span> <span class="nx">main</span>
 </span></span><span class="line"><span class="cl">
 </span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="p">(</span>
@@ -683,7 +690,8 @@ OKM  = T(1) ‖ T(2) ‖ T(3) ‖ ... 的前 L 字节
 </span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="s">&#34;std   &#34;</span><span class="p">,</span> <span class="nx">hex</span><span class="p">.</span><span class="nf">EncodeToString</span><span class="p">(</span><span class="nx">std</span><span class="p">))</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="s">&#34;manual&#34;</span><span class="p">,</span> <span class="nx">hex</span><span class="p">.</span><span class="nf">EncodeToString</span><span class="p">(</span><span class="nf">manualHKDF</span><span class="p">(</span><span class="nx">ikm</span><span class="p">,</span> <span class="nx">salt</span><span class="p">,</span> <span class="nx">info</span><span class="p">,</span> <span class="mi">42</span><span class="p">)))</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>输出（两行一致，并且和 RFC 给出的期望值相同）：</p>
+</span></span></code></pre></details>
+<p>输出（两行一致，并且和 RFC 给出的期望值相同）：</p>
 <pre><code>std    3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865
 manual 3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865
 </code></pre>
@@ -704,6 +712,7 @@ flowchart TB
   S --&gt; OUT
   N --&gt; OUT
 </pre>
+<details class="code"><summary>Go 代码 · 87 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kn">package</span> <span class="nx">main</span>
 </span></span><span class="line"><span class="cl">
 </span></span><span class="line"><span class="cl"><span class="kn">import</span> <span class="p">(</span>
@@ -791,7 +800,8 @@ flowchart TB
 </span></span><span class="line"><span class="cl">	<span class="nx">_</span><span class="p">,</span> <span class="nx">err</span> <span class="p">=</span> <span class="nf">Open</span><span class="p">(</span><span class="nx">master</span><span class="p">,</span> <span class="s">&#34;user.totp&#34;</span><span class="p">,</span> <span class="s">&#34;user-B&#34;</span><span class="p">,</span> <span class="nx">s</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">fmt</span><span class="p">.</span><span class="nf">Println</span><span class="p">(</span><span class="s">&#34;换成 B:&#34;</span><span class="p">,</span> <span class="nx">err</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>输出（第一行每次运行都不同，因为 salt 和 nonce 是随机的）：</p>
+</span></span></code></pre></details>
+<p>输出（第一行每次运行都不同，因为 salt 和 nonce 是随机的）：</p>
 <pre><code>v2:H1oKpRZUDg6wObR+RfJrbhhezo2v0tre/mwhWJFlEjuXm9/LnUeOghuT/NnnnqHY50a7kqHPbeee9xOy
 A 解密: JBSWY3DPEHPK3PXP &lt;nil&gt;
 换成 B: cipher: message authentication failed
@@ -824,11 +834,13 @@ A 解密: JBSWY3DPEHPK3PXP &lt;nil&gt;
 </table>
 <p>本方案里 salt 每次都随机，所以每次加密的密钥本来就不同。就算 nonce 生成写错了（比如永远是全零），影响也只限于单条记录。这就是&quot;每条记录派生一把密钥&quot;比&quot;所有记录共用主密钥&quot;多出的那一层保险。</p>
 <details class="note"><summary>一个真实的 nonce bug</summary>
+<details class="code"><summary>Go 代码 · 4 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="nx">nonce</span> <span class="o">:=</span> <span class="nb">make</span><span class="p">([]</span><span class="kt">byte</span><span class="p">,</span> <span class="nx">nonceSize</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl"><span class="k">if</span> <span class="nx">_</span><span class="p">,</span> <span class="nx">err</span> <span class="o">:=</span> <span class="nx">rand</span><span class="p">.</span><span class="nf">Read</span><span class="p">(</span><span class="nx">salt</span><span class="p">);</span> <span class="nx">err</span> <span class="o">!=</span> <span class="kc">nil</span> <span class="p">{</span> <span class="c1">// should be rand.Read(nonce)
 </span></span></span><span class="line"><span class="cl"><span class="c1"></span>	<span class="k">return</span> <span class="s">&#34;&#34;</span><span class="p">,</span> <span class="nx">err</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>复制粘贴时少改了一个变量名，nonce 永远是全零，测试也全部能通过，因为加密和解密用的是同一个全零 nonce。幸好那段代码每次都用随机 salt 派生新密钥，才没有变成真正的漏洞。</p>
+</span></span></code></pre></details>
+<p>复制粘贴时少改了一个变量名，nonce 永远是全零，测试也全部能通过，因为加密和解密用的是同一个全零 nonce。幸好那段代码每次都用随机 salt 派生新密钥，才没有变成真正的漏洞。</p>
 <p>教训：写加密代码要有测试专门检查&quot;同一明文加密两次，密文必须不同&quot;。</p>
 </details>
 <h3 id="64-格式里一定要带版本号">6.4 格式里一定要带版本号</h3>

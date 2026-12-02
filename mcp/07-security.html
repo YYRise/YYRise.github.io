@@ -168,6 +168,7 @@ flowchart TD
 </ul>
 <h2 id="把攻击写成测试">把攻击写成测试</h2>
 <p>安全属性应该由测试来保证，这样以后有人改代码时不会无意间破坏它。</p>
+<details class="code"><summary>Go 代码 · 33 行</summary>
 <pre tabindex="0" class="chroma"><code><span class="line"><span class="cl"><span class="kd">func</span> <span class="nf">TestDeleteOnlyFilesARequest</span><span class="p">(</span><span class="nx">t</span> <span class="o">*</span><span class="nx">testing</span><span class="p">.</span><span class="nx">T</span><span class="p">)</span> <span class="p">{</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">b</span> <span class="o">:=</span> <span class="nf">NewMemory</span><span class="p">()</span>
 </span></span><span class="line"><span class="cl">	<span class="nx">b</span><span class="p">.</span><span class="nf">Seed</span><span class="p">(</span><span class="s">&#34;alice&#34;</span><span class="p">,</span> <span class="nx">Note</span><span class="p">{</span><span class="nx">ID</span><span class="p">:</span> <span class="s">&#34;a&#34;</span><span class="p">,</span> <span class="nx">Title</span><span class="p">:</span> <span class="s">&#34;keep me&#34;</span><span class="p">,</span> <span class="nx">Status</span><span class="p">:</span> <span class="s">&#34;published&#34;</span><span class="p">})</span>
@@ -201,7 +202,8 @@ flowchart TD
 </span></span><span class="line"><span class="cl">		<span class="nx">t</span><span class="p">.</span><span class="nf">Fatal</span><span class="p">(</span><span class="s">&#34;alice must not read bob&#39;s note&#34;</span><span class="p">)</span>
 </span></span><span class="line"><span class="cl">	<span class="p">}</span>
 </span></span><span class="line"><span class="cl"><span class="p">}</span>
-</span></span></code></pre><p>第一个测试断言了两件事：提交删除申请之后笔记还在；工具列表里不存在任何以 <code>delete</code> 或 <code>publish</code> 开头的工具。将来谁要是加了一个 <code>delete_note</code>，这个测试会失败，逼着他停下来想一想。</p>
+</span></span></code></pre></details>
+<p>第一个测试断言了两件事：提交删除申请之后笔记还在；工具列表里不存在任何以 <code>delete</code> 或 <code>publish</code> 开头的工具。将来谁要是加了一个 <code>delete_note</code>，这个测试会失败，逼着他停下来想一想。</p>
 <p><code>connect</code> 和 <code>call</code> 这两个辅助函数在下一课讲。</p>
 <h2 id="练习">练习</h2>
 <ol>

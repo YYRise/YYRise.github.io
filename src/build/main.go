@@ -24,6 +24,7 @@ import (
 	"github.com/yuin/goldmark/parser"
 	"github.com/yuin/goldmark/renderer/html"
 	"github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 )
 
 type page struct {
@@ -93,6 +94,62 @@ type navItem struct {
 
 var sectionNames = map[string]string{"mcp": "MCP 入门课程", "mpc": "MPC 学习资料", "crypto": "密码学笔记"}
 
+// codeLangNames maps fenced-code languages to the label shown on the folded block.
+// Blocks with one of these languages render collapsed; untagged blocks (formulas,
+// program output, ASCII diagrams) stay expanded.
+var codeLangNames = map[string]string{
+	"go": "Go", "bash": "Shell", "sh": "Shell", "json": "JSON", "yaml": "YAML",
+	"dockerfile": "Dockerfile", "python": "Python", "js": "JavaScript", "ts": "TypeScript", "sql": "SQL",
+}
+
+// codeFolder wraps highlighted code blocks in a collapsed <details>. The highlighting
+// wrapper does not see the source, so line counts are collected from the AST first
+// and consumed in document order while rendering.
+type codeFolder struct{ lines []int }
+
+func (f *codeFolder) collect(doc ast.Node, src []byte) {
+	f.lines = f.lines[:0]
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		if b, ok := n.(*ast.FencedCodeBlock); ok && entering {
+			if _, ok := codeLangNames[string(b.Language(src))]; ok {
+				f.lines = append(f.lines, b.Lines().Len())
+			}
+		}
+		return ast.WalkContinue, nil
+	})
+}
+
+func (f *codeFolder) wrap(w util.BufWriter, c highlighting.CodeBlockContext, entering bool) {
+	lang, _ := c.Language()
+	name, fold := codeLangNames[string(lang)]
+	if !c.Highlighted() {
+		// The wrapper replaces the plain <pre><code> output, so write it ourselves.
+		if entering {
+			_, _ = w.WriteString("<pre><code")
+			if len(lang) > 0 {
+				_, _ = w.WriteString(` class="language-` + template.HTMLEscapeString(string(lang)) + `"`)
+			}
+			_ = w.WriteByte('>')
+		} else {
+			_, _ = w.WriteString("</code></pre>\n")
+		}
+		return
+	}
+	if !fold {
+		return
+	}
+	if !entering {
+		_, _ = w.WriteString("</details>\n")
+		return
+	}
+	label := name + " 代码"
+	if len(f.lines) > 0 {
+		label += fmt.Sprintf(" · %d 行", f.lines[0])
+		f.lines = f.lines[1:]
+	}
+	_, _ = w.WriteString(`<details class="code"><summary>` + label + "</summary>\n")
+}
+
 var (
 	titleRe   = regexp.MustCompile(`(?m)^# (.+)$`)
 	mermaidRe = regexp.MustCompile("(?s)```mermaid\n(.*?)```")
@@ -106,9 +163,11 @@ func main() {
 		}
 		return
 	}
+	folder := &codeFolder{}
 	md := goldmark.New(
 		goldmark.WithExtensions(extension.GFM, highlighting.NewHighlighting(
 			highlighting.WithFormatOptions(chromahtml.WithClasses(true)),
+			highlighting.WithWrapperRenderer(folder.wrap),
 		)),
 		goldmark.WithParserOptions(parser.WithAutoHeadingID()),
 		goldmark.WithRendererOptions(html.WithUnsafe()),
@@ -166,6 +225,7 @@ func main() {
 			}
 			return ast.WalkContinue, nil
 		})
+		folder.collect(doc, src)
 		var buf bytes.Buffer
 		if err := md.Renderer().Render(&buf, src, doc); err != nil {
 			log.Fatalf("%s: %v", f, err)
